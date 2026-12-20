@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=12';
 import { createFabricLibrary } from './textures.js?v=14';
 import { GARMENT_PRESETS } from './garments.js?v=15';
-import { importCustomGarmentFile } from './cloth-importer.js';
+import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js';
 import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=19';

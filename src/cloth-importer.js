@@ -115,26 +115,104 @@ export async function importCustomGarmentFile(file, collider, fabricSpec, fitOpt
   const offsetY = fitOpts.offsetY ?? 0.0;
   const offsetZ = fitOpts.offsetZ ?? 0.0;
 
+  // Classify open panel (flat sheet OR curved single-wall arc/poncho/apron) vs closed wraparound garment
+  let midMinZ = Infinity;
+  let midMaxZ = -Infinity;
+  let midSumZ = 0;
+  let midCount = 0;
+  let topMidSumZ = 0;
+  let topMidCount = 0;
+  let edgeSumZ = 0;
+  let edgeCount = 0;
+  for (let i = 0; i < weldedVertCount; i++) {
+    const x = weldedPos[i * 3];
+    const y = weldedPos[i * 3 + 1];
+    const z = weldedPos[i * 3 + 2];
+    const dx = Math.abs(x - cx);
+    if (dx <= sizeX * 0.22) {
+      if (z < midMinZ) midMinZ = z;
+      if (z > midMaxZ) midMaxZ = z;
+      midSumZ += z;
+      midCount++;
+      if (y >= maxY - sizeY * 0.35) {
+        topMidSumZ += z;
+        topMidCount++;
+      }
+    } else if (dx >= sizeX * 0.36) {
+      edgeSumZ += z;
+      edgeCount++;
+    }
+  }
+  const midSpanZ = midCount > 0 ? (midMaxZ - midMinZ) : sizeZ;
+  const midAvgZ = midCount > 0 ? (midSumZ / midCount) : cz;
+  const topMidZ = topMidCount > 0 ? (topMidSumZ / topMidCount) : midAvgZ;
+  const edgeAvgZ = edgeCount > 0 ? (edgeSumZ / edgeCount) : cz;
+  const isOpenPanel = (sizeZ < sizeX * 0.26) || (midSpanZ < sizeX * 0.28 && sizeZ < sizeX * 0.58);
+
+  const sampleFrontMaxZ = (yLow, yHigh) => {
+    let best = 0.08;
+    const angles = [-0.55, -0.30, 0.0, 0.30, 0.55];
+    for (let k = 0; k <= 8; k++) {
+      const y = yLow + (yHigh - yLow) * (k / 8);
+      const slice = collider.sampleTorsoSlice?.(y);
+      if (!slice) continue;
+      for (const a of angles) {
+        const z = (slice.cz ?? 0) + Math.cos(a) * collider.sampleTorsoRadiusAt(slice, a);
+        if (z > best) best = z;
+      }
+    }
+    return best;
+  };
+  const sampleBackMinZ = (yLow, yHigh) => {
+    let best = -0.08;
+    const angles = [Math.PI - 0.55, Math.PI - 0.30, Math.PI, Math.PI + 0.30, Math.PI + 0.55];
+    for (let k = 0; k <= 8; k++) {
+      const y = yLow + (yHigh - yLow) * (k / 8);
+      const slice = collider.sampleTorsoSlice?.(y);
+      if (!slice) continue;
+      for (const a of angles) {
+        const z = (slice.cz ?? 0) + Math.cos(a) * collider.sampleTorsoRadiusAt(slice, a);
+        if (z < best) best = z;
+      }
+    }
+    return best;
+  };
+
   let scale = userScale;
   let tgtTopY = maxY;
   let tgtZShift = 0;
-  const isMale = collider.gender === 'male';
+  let zFlip = 1;
 
   if (mode === 'auto_top') {
-    const targetH = isMale ? 0.56 : 0.48;
-    scale = (targetH / sizeY) * userScale;
+    scale = (0.48 / sizeY) * userScale;
     tgtTopY = collider.shoulderY + 0.02 + offsetY;
-    tgtZShift = (sizeZ < sizeX * 0.25 ? 0.14 : 0.0) + offsetZ;
+    if (isOpenPanel) {
+      if (midAvgZ - edgeAvgZ < -sizeX * 0.03) zFlip = -1;
+      const frontMaxZ = sampleFrontMaxZ(tgtTopY - Math.min(sizeY * scale * 0.85, 0.36), tgtTopY);
+      tgtZShift = frontMaxZ + 0.018 - (topMidZ - cz) * scale * zFlip + offsetZ;
+    } else {
+      tgtZShift = offsetZ;
+    }
   } else if (mode === 'auto_waist') {
-    const targetH = isMale ? 0.42 : 0.36;
-    scale = (targetH / sizeY) * userScale;
+    scale = (0.36 / sizeY) * userScale;
     tgtTopY = collider.hipY + 0.08 + offsetY;
-    tgtZShift = (sizeZ < sizeX * 0.25 ? 0.14 : 0.0) + offsetZ;
+    if (isOpenPanel) {
+      if (midAvgZ - edgeAvgZ < -sizeX * 0.03) zFlip = -1;
+      const frontMaxZ = sampleFrontMaxZ(tgtTopY - Math.min(sizeY * scale * 0.85, 0.30), tgtTopY);
+      tgtZShift = frontMaxZ + 0.018 - (topMidZ - cz) * scale * zFlip + offsetZ;
+    } else {
+      tgtZShift = offsetZ;
+    }
   } else if (mode === 'auto_cape') {
-    const targetH = isMale ? 1.05 : 0.96;
-    scale = (targetH / sizeY) * userScale;
+    scale = (0.96 / sizeY) * userScale;
     tgtTopY = collider.shoulderY + 0.05 + offsetY;
-    tgtZShift = (sizeZ < sizeX * 0.25 ? -0.14 : 0.0) + offsetZ;
+    if (isOpenPanel) {
+      if (midAvgZ - edgeAvgZ > sizeX * 0.03) zFlip = -1;
+      const backMinZ = sampleBackMinZ(tgtTopY - Math.min(sizeY * scale * 0.70, 0.45), tgtTopY);
+      tgtZShift = backMinZ - 0.018 - (topMidZ - cz) * scale * zFlip + offsetZ;
+    } else {
+      tgtZShift = offsetZ;
+    }
   } else {
     tgtTopY = maxY + offsetY;
     tgtZShift = offsetZ;
@@ -146,7 +224,7 @@ export async function importCustomGarmentFile(file, collider, fabricSpec, fitOpt
   for (let i = 0; i < weldedVertCount; i++) {
     const x = (weldedPos[i * 3] - cx) * scale;
     const y = tgtTopY - (maxY - weldedPos[i * 3 + 1]) * scale;
-    const z = (weldedPos[i * 3 + 2] - cz) * scale + tgtZShift;
+    const z = (weldedPos[i * 3 + 2] - cz) * scale * zFlip + tgtZShift;
     p.set(x, y, z);
     collider.pushPointOutside(p, 0.010);
     finalPos[i * 3] = p.x;
@@ -178,7 +256,9 @@ export async function importCustomGarmentFile(file, collider, fabricSpec, fitOpt
   );
 
   for (let t = 0; t < rawTris.length; t += 3) {
-    const a = remap[rawTris[t]], b = remap[rawTris[t + 1]], c = remap[rawTris[t + 2]];
+    const a = remap[rawTris[t]];
+    const b = zFlip < 0 ? remap[rawTris[t + 2]] : remap[rawTris[t + 1]];
+    const c = zFlip < 0 ? remap[rawTris[t + 1]] : remap[rawTris[t + 2]];
     if (a === b || b === c || a === c) continue;
     cleanTris.push(a, b, c);
     const triEdges = [[a, b, c], [b, c, a], [c, a, b]];
