@@ -245,14 +245,18 @@ vec3 clDeformPos(vec3 pos) {
   float y = pos.y;
   float z = pos.z;
 
-  // Hide/tuck original blank egg head neatly inside sculpted head when sculpt mode is active (seam-free at neck y=1.59!)
-  if (uHideBlankHead > 0.5 && y > 1.592) {
-    float ht = clamp((y - 1.592) / 0.036, 0.0, 1.0);
-    float hs = ht * ht * (3.0 - 2.0 * ht);
-    vec3 pivot = vec3(0.0, 1.665, 0.0);
-    x = mix(x, pivot.x + (x - pivot.x) * 0.72, hs);
-    y = mix(y, pivot.y + (y - pivot.y) * 0.72, hs);
-    z = mix(z, pivot.z + (z - pivot.z) * 0.72, hs);
+  // Hide/tuck original blank egg head neatly inside sculpted/VRM head when active (seam-free at neck!)
+  if (uHideBlankHead > 0.5 && y > 1.528) {
+    float startY = uHideBlankHead > 1.5 ? 1.528 : 1.592;
+    if (y > startY) {
+      float ht = clamp((y - startY) / 0.036, 0.0, 1.0);
+      float hs = ht * ht * (3.0 - 2.0 * ht);
+      vec3 pivot = vec3(0.0, startY + 0.055, 0.0);
+      float shrink = uHideBlankHead > 1.5 ? 0.35 : 0.48;
+      x = mix(x, pivot.x + (x - pivot.x) * shrink, hs);
+      y = mix(y, pivot.y + (y - pivot.y) * shrink, hs);
+      z = mix(z, pivot.z + (z - pivot.z) * shrink, hs);
+    }
   }
 
   float ny = y;
@@ -297,7 +301,7 @@ export function createBodyUniforms(avatar) {
     uHips:          { value: avatar.hips },
     uShoulders:     { value: avatar.shoulders },
     uLegs:          { value: avatar.legs },
-    uHideBlankHead: { value: avatar.headMode === 'sculpt' ? 1.0 : 0.0 },
+    uHideBlankHead: { value: avatar.headMode === 'vrm_head' ? 2.0 : (avatar.headMode === 'sculpt' ? 1.0 : 0.0) },
   };
 }
 
@@ -343,7 +347,7 @@ export function updateBodyUniforms(uniforms, avatar) {
   uniforms.uHips.value = avatar.hips;
   uniforms.uShoulders.value = avatar.shoulders;
   uniforms.uLegs.value = avatar.legs;
-  uniforms.uHideBlankHead.value = avatar.headMode === 'sculpt' ? 1.0 : 0.0;
+  uniforms.uHideBlankHead.value = avatar.headMode === 'vrm_head' ? 2.0 : (avatar.headMode === 'sculpt' ? 1.0 : 0.0);
 }
 
 /**

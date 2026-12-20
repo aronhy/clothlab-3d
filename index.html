@@ -10,7 +10,8 @@
     "imports": {
       "three": "./vendor/three/build/three.module.js",
       "three/addons/": "./vendor/three/examples/jsm/",
-      "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+      "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs",
+      "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.min.js"
     }
   }
   </script>
@@ -19,7 +20,7 @@
   <canvas id="viewport"></canvas>
 
   <div class="drop-overlay" id="dropOverlay">
-    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ / .GLB / .GLTF 服装网格</div>
+    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ/.GLB 服装 或 .VRM 角色/头部</div>
   </div>
 
   <div class="loading-overlay" id="loadingOverlay">
@@ -178,7 +179,37 @@
         <div class="section-label" data-i18n="secHeadMode">头部风格</div>
         <div class="btn-grid" id="headModeButtons">
           <button class="btn active" data-head="blank" data-i18n="headBlank">经典无脸</button>
+          <button class="btn" data-head="vrm_head" data-i18n="headVrmHead">VRM 美型头</button>
+          <button class="btn" data-head="vrm_full" data-i18n="headVrmFull">VRM 全身</button>
           <button class="btn" data-head="sculpt" data-i18n="headSculpt">雕塑五官</button>
+        </div>
+        <input type="file" id="vrmFileInput" accept=".vrm" hidden />
+        <button class="btn primary" id="btnImportVrm" style="width:100%;margin-top:6px;" data-i18n="btnImportVrm">导入自定义 .VRM 角色 / 头部</button>
+      </div>
+
+      <div class="section hidden" id="vrmControlsSection">
+        <div class="section-label" data-i18n="secVrmExpr">VRM 表情 & 互动</div>
+        <div id="vrmModelName" style="font-size:10px;color:var(--accent);margin-top:-3px;margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+        <div class="chip-row" id="vrmExprButtons" style="margin-bottom:7px;">
+          <button class="chip active" data-expr="neutral" data-i18n="exprNeutral">自然</button>
+          <button class="chip" data-expr="happy" data-i18n="exprHappy">开心</button>
+          <button class="chip" data-expr="relaxed" data-i18n="exprRelaxed">温柔</button>
+          <button class="chip" data-expr="angry" data-i18n="exprAngry">傲娇</button>
+          <button class="chip" data-expr="surprised" data-i18n="exprSurprised">惊讶</button>
+          <button class="chip" data-expr="sad" data-i18n="exprSad">委屈</button>
+          <button class="chip" data-expr="blink" data-i18n="exprBlink">闭眼</button>
+        </div>
+        <div class="btn-grid" style="margin-bottom:8px;">
+          <button class="btn active" id="btnVrmBlink" data-i18n="vrmAutoBlink">自动眨眼</button>
+          <button class="btn active" id="btnVrmTrack" data-i18n="vrmEyeTrack">眼神跟随</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="vrmScale">VRM 缩放</span><span id="valVrmScale">1.00</span></div>
+          <input type="range" id="sldVrmScale" min="0.78" max="1.28" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="vrmOffsetY">高度微调</span><span id="valVrmOffsetY">0.00m</span></div>
+          <input type="range" id="sldVrmOffsetY" min="-0.08" max="0.08" step="0.005" value="0.0" />
         </div>
       </div>
 
@@ -201,7 +232,7 @@
         <div class="swatch-row" id="skinSwatches"></div>
       </div>
 
-      <div class="section">
+      <div class="section" id="hairSection">
         <div class="section-label" data-i18n="secHair">发型</div>
         <div class="btn-grid cols-3" id="hairButtons">
           <button class="btn active" data-hair="none" data-i18n="hairNone">无发</button>
@@ -296,9 +327,9 @@
 
   <div class="toast" id="toast"></div>
   <div class="ring-tooltip" id="ringTooltip"></div>
-  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 切到「自选系带」可在任意处加扣 · 可直接拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
+  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 可拖入 .OBJ/.GLB 衣服或 .VRM 美型角色/头部 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=24"></script>
+  <script type="module" src="./src/main.js?v=26"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

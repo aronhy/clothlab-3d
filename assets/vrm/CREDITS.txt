@@ -1,0 +1,9 @@
+sample_vrm1.vrm (VRM1_Constraint_Twist_Sample.vrm v1.0.1)
+Author: pixiv Inc.
+Copyright: (c) 2022 pixiv Inc.
+License: VRM Public License 1.0 (https://vrm.dev/licenses/1.0/)
+allowRedistribution: true
+commercialUsage: corporation
+creditNotation: unnecessary
+modification: allowModificationRedistribution
+Source: https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models

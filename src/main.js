@@ -7,7 +7,7 @@ import { GARMENT_PRESETS } from './garments.js?v=15';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=24';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=26';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -15,7 +15,8 @@ import {
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=24';
+} from './character-creator.js?v=26';
+import { VrmAvatarController } from './vrm-avatar.js?v=26';
 
 const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -129,10 +130,17 @@ function goToCamera(key) {
   const endPos = p.pos.clone();
   const endTgt = p.target.clone();
   if (key === 'face' || key === 'upper') {
-    const ht = getHeadRigTransform(avatar);
-    const dy = (ht.topY - 1.808);
-    endPos.y += dy;
-    endTgt.y += dy;
+    if ((avatar.headMode === 'vrm_full' || avatar.headMode === 'vrm_head') && vrmCtrl?.vrm) {
+      const hy = vrmCtrl.headLocalPos.y * vrmCtrl.vrm.scene.scale.y + vrmCtrl.vrm.scene.position.y;
+      endTgt.y = key === 'face' ? hy + 0.04 : hy - 0.24;
+      endPos.y = endTgt.y + 0.02;
+      endPos.z = key === 'face' ? 0.60 : 1.56;
+    } else {
+      const ht = getHeadRigTransform(avatar);
+      const dy = (ht.topY - 1.808);
+      endPos.y += dy;
+      endTgt.y += dy;
+    }
   } else if (key === 'full') {
     const hRatio = (avatar.height * (0.85 + 0.15 * avatar.legs));
     endPos.z = 3.22 * Math.max(0.92, hRatio);
@@ -151,6 +159,8 @@ const state = {
 const audio = new ClothAudio();
 const fabricLib = createFabricLibrary();
 const loader = new GLTFLoader();
+const vrmCtrl = new VrmAvatarController(scene, renderer);
+let mannequinRoot = null;
 let collider = null;
 let colliderDebugGroup = null;
 let lastCustomFile = null;
@@ -293,31 +303,97 @@ async function setHairstyle(styleId) {
   saveAvatar(avatar);
 }
 
+function getMannequinNeckWorld() {
+  const ht = getHeadRigTransform(avatar);
+  return { y: (1.522 * ht.scale) + ht.posY, scale: ht.scale };
+}
+
 function applyAvatarBody(rebuildCloth = false) {
   updateBodyUniforms(bodyUniforms, avatar);
   const ht = getHeadRigTransform(avatar);
   avatarHeadGroup.position.set(0, ht.posY, 0);
   avatarHeadGroup.scale.setScalar(ht.scale);
+  const isVrmFull = avatar.headMode === 'vrm_full';
+  const isVrmHead = avatar.headMode === 'vrm_head';
+  const showSculpt = avatar.headMode === 'sculpt';
+
+  if (mannequinRoot) mannequinRoot.visible = !isVrmFull;
+  garmentGroup.visible = !isVrmFull;
+  ringGroup.visible = !isVrmFull;
+  avatarHeadGroup.visible = !isVrmFull && !isVrmHead;
   if (sculptHeadMesh) {
-    const showSculpt = avatar.headMode === 'sculpt';
     sculptHeadMesh.visible = showSculpt;
     if (leftEyeGrp) leftEyeGrp.visible = showSculpt;
     if (rightEyeGrp) rightEyeGrp.visible = showSculpt;
+  }
+  if (isVrmHead) {
+    vrmCtrl.syncToMannequin(getMannequinNeckWorld());
+  } else if (!isVrmFull) {
+    vrmCtrl.setMode('off');
   }
   if (baseColliderData && collider) {
     applyAvatarToCollider(baseColliderData, avatar, collider);
     if (colliderDebugGroup) {
       scene.remove(colliderDebugGroup);
       colliderDebugGroup = collider.buildDebugGroup();
-      colliderDebugGroup.visible = state.showColliders;
+      colliderDebugGroup.visible = state.showColliders && !isVrmFull;
       scene.add(colliderDebugGroup);
     }
   }
-  if (rebuildCloth && activeGarment && state.garmentId !== 'custom_imported') {
+  if (rebuildCloth && activeGarment && state.garmentId !== 'custom_imported' && !isVrmFull) {
     const allTied = ringVisuals.length > 0 && ringVisuals.every((r) => r.active);
     if (allTied) loadGarment(state.garmentId, state.fabricId);
   }
   saveAvatar(avatar);
+}
+
+async function activateHeadMode(mode, focusFace = false) {
+  avatar.headMode = mode;
+  if (mode === 'vrm_head' || mode === 'vrm_full') {
+    showToast(t('toastVrmLoading'), 2400);
+    try {
+      if (!vrmCtrl.vrm) await vrmCtrl.ensureSampleLoaded();
+      // Gently warm porcelain body to match VRoid anime skin if user was still on cool default porcelain
+      if (mode === 'vrm_head' && avatar.skin === 'porcelain') {
+        avatar.skin = 'ivory';
+        applySkinAndFaceVisuals();
+      }
+      vrmCtrl.setMode(mode, getMannequinNeckWorld());
+      document.getElementById('vrmModelName').textContent = vrmCtrl.metaName;
+      showToast(t('toastVrmOk', { name: vrmCtrl.metaName }), 2400);
+    } catch (err) {
+      avatar.headMode = 'blank';
+      vrmCtrl.setMode('off');
+      showToast(t('toastVrmFail', { msg: err.message }), 3600);
+    }
+  } else {
+    vrmCtrl.setMode('off');
+  }
+  applyAvatarBody(false);
+  syncAvatarUI();
+  if (focusFace) goToCamera(mode === 'vrm_full' ? 'full' : 'face');
+}
+
+async function loadUserVrmFile(file) {
+  showToast(t('toastVrmLoading'), 2800);
+  try {
+    await vrmCtrl.loadFromFile(file);
+    document.getElementById('vrmModelName').textContent = vrmCtrl.metaName;
+    if (avatar.headMode !== 'vrm_head' && avatar.headMode !== 'vrm_full') {
+      avatar.headMode = 'vrm_head';
+    }
+    if (avatar.headMode === 'vrm_head' && avatar.skin === 'porcelain') {
+      avatar.skin = 'ivory';
+      applySkinAndFaceVisuals();
+    }
+    vrmCtrl.setMode(avatar.headMode, getMannequinNeckWorld());
+    applyAvatarBody(false);
+    syncAvatarUI();
+    goToCamera(avatar.headMode === 'vrm_full' ? 'full' : 'upper');
+    showToast(t('toastVrmOk', { name: vrmCtrl.metaName }), 3000);
+  } catch (err) {
+    showToast(t('toastVrmFail', { msg: err.message }), 3800);
+  }
 }
 
 async function loadAvatarAssets() {
@@ -372,6 +448,7 @@ async function loadFemaleMannequin() {
   ]);
   baseColliderData = collData;
   const root = gltf.scene;
+  mannequinRoot = root;
   root.traverse((obj) => {
     if (obj.isMesh) {
       obj.castShadow = true;
@@ -389,6 +466,9 @@ async function loadFemaleMannequin() {
   scene.add(colliderDebugGroup);
   await loadAvatarAssets();
   loadGarment(state.garmentId || 'lace_ensemble', state.fabricId);
+  if (avatar.headMode === 'vrm_head' || avatar.headMode === 'vrm_full') {
+    await activateHeadMode(avatar.headMode, false);
+  }
   if (loadedFromShareHash) showToast(t('toastAvatarLoaded'), 2800);
 }
 
@@ -688,6 +768,7 @@ function getClothHit() {
 
 function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = false) {
   pointerNDC.set(ndcX, ndcY);
+  vrmCtrl.setLookTargetNDC(ndcX, ndcY, camera);
   handState.visible = true;
   handState.lastActiveTime = performance.now();
 
@@ -833,7 +914,14 @@ renderer.domElement.addEventListener('pointerleave', () => { if (!state.webcamAc
 const dropOverlay = document.getElementById('dropOverlay');
 window.addEventListener('dragover', (e) => { e.preventDefault(); dropOverlay.classList.add('show'); });
 window.addEventListener('dragleave', (e) => { if (e.relatedTarget === null) dropOverlay.classList.remove('show'); });
-window.addEventListener('drop', (e) => { e.preventDefault(); dropOverlay.classList.remove('show'); const f = e.dataTransfer?.files?.[0]; if (f) applyCustomImportFile(f, true); });
+window.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropOverlay.classList.remove('show');
+  const f = e.dataTransfer?.files?.[0];
+  if (!f) return;
+  if ((f.name || '').toLowerCase().endsWith('.vrm')) loadUserVrmFile(f);
+  else applyCustomImportFile(f, true);
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') resetAll();
@@ -1029,8 +1117,18 @@ function syncAvatarUI() {
   document.querySelectorAll('#irisSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.iris === avatar.iris));
   document.querySelectorAll('#lipSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.lip === avatar.lip));
   const isSculpt = avatar.headMode === 'sculpt';
+  const isVrm = avatar.headMode === 'vrm_head' || avatar.headMode === 'vrm_full';
   document.getElementById('irisLipSection').classList.toggle('hidden', !isSculpt);
   document.getElementById('faceSculptSection').classList.toggle('hidden', !isSculpt);
+  document.getElementById('hairSection').classList.toggle('hidden', isVrm);
+  document.getElementById('vrmControlsSection').classList.toggle('hidden', !isVrm);
+  document.querySelectorAll('#vrmExprButtons .chip').forEach((c) => c.classList.toggle('active', c.dataset.expr === vrmCtrl.expression));
+  document.getElementById('btnVrmBlink').classList.toggle('active', vrmCtrl.autoBlink);
+  document.getElementById('btnVrmTrack').classList.toggle('active', vrmCtrl.eyeTrack);
+  document.getElementById('sldVrmScale').value = String(vrmCtrl.headScale);
+  document.getElementById('valVrmScale').textContent = vrmCtrl.headScale.toFixed(2);
+  document.getElementById('sldVrmOffsetY').value = String(vrmCtrl.headOffsetY);
+  document.getElementById('valVrmOffsetY').textContent = `${vrmCtrl.headOffsetY.toFixed(3)}m`;
   for (const [sid, lid, key] of [...AVATAR_BODY_SLIDERS, ...AVATAR_FACE_SLIDERS]) {
     const el = document.getElementById(sid);
     const lb = document.getElementById(lid);
@@ -1062,7 +1160,25 @@ document.querySelectorAll('#drawerTabs .drawer-tab').forEach((tab) => {
   });
 });
 document.querySelectorAll('#headModeButtons .btn').forEach((b) => {
-  b.addEventListener('click', () => { avatar.headMode = b.dataset.head; applyAvatarBody(false); syncAvatarUI(); if (avatar.headMode === 'sculpt') goToCamera('face'); });
+  b.addEventListener('click', () => activateHeadMode(b.dataset.head, b.dataset.head === 'sculpt' || b.dataset.head === 'vrm_head' || b.dataset.head === 'vrm_full'));
+});
+const vrmInput = document.getElementById('vrmFileInput');
+document.getElementById('btnImportVrm').addEventListener('click', () => vrmInput.click());
+vrmInput.addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) loadUserVrmFile(f); vrmInput.value = ''; });
+document.querySelectorAll('#vrmExprButtons .chip').forEach((c) => {
+  c.addEventListener('click', () => { vrmCtrl.setExpression(c.dataset.expr); syncAvatarUI(); });
+});
+document.getElementById('btnVrmBlink').addEventListener('click', () => { vrmCtrl.autoBlink = !vrmCtrl.autoBlink; syncAvatarUI(); });
+document.getElementById('btnVrmTrack').addEventListener('click', () => { vrmCtrl.eyeTrack = !vrmCtrl.eyeTrack; syncAvatarUI(); });
+document.getElementById('sldVrmScale').addEventListener('input', (e) => {
+  vrmCtrl.headScale = parseFloat(e.target.value);
+  document.getElementById('valVrmScale').textContent = vrmCtrl.headScale.toFixed(2);
+  vrmCtrl.setMode(avatar.headMode, getMannequinNeckWorld());
+});
+document.getElementById('sldVrmOffsetY').addEventListener('input', (e) => {
+  vrmCtrl.headOffsetY = parseFloat(e.target.value);
+  document.getElementById('valVrmOffsetY').textContent = `${vrmCtrl.headOffsetY.toFixed(3)}m`;
+  vrmCtrl.setMode(avatar.headMode, getMannequinNeckWorld());
 });
 document.querySelectorAll('#hairButtons .btn').forEach((b) => {
   b.addEventListener('click', () => setHairstyle(b.dataset.hair));
@@ -1225,6 +1341,7 @@ function animate(now) {
   }
 
   updateHandPose(rawDt, now);
+  vrmCtrl.update(rawDt);
   renderer.render(scene, camera);
 
   fpsFrames++; fpsAccum += rawDt;
