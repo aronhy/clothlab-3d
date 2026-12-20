@@ -1,0 +1,11 @@
+{
+  "name": "clothlab-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-time interactive 3D XPBD cloth and fastener physics sandbox",
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "three": "^0.187.0"
+  }
+}

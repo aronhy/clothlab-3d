@@ -1,0 +1,9 @@
+node_modules/
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+*.blend
+*.blend1
+*.log
+vendor/mediapipe/wasm/mask_tracker_wasm_*

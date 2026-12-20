@@ -1,0 +1,640 @@
+import * as THREE from 'three';
+
+/**
+ * Exact mesh-measured mannequin SDF collider loaded from colliders_*.json:
+ *  - 36-sector angular radial torso slices sampled directly from exported porcelain vertices (±1-2mm fit!)
+ *  - Tapered capsules for head, legs, feet, arms
+ *  - Studio floor plane with higher resting friction
+ */
+export class MannequinCollider {
+  constructor(data) {
+    this.gender = data.gender || 'female';
+    this.height = data.height ?? 1.80;
+    this.waistY = data.waistY ?? 1.125;
+    this.hipY = data.hipY ?? 0.968;
+    this.chestY = data.chestY ?? 1.320;
+    this.shoulderY = data.shoulderY ?? 1.438;
+    this.neckY = data.neckY ?? 1.512;
+    this.floorY = data.floorY ?? 0.0;
+    this.torsoSlices = (data.torsoSlices || []).slice().sort((a, b) => a.y - b.y);
+    this.capsules = (data.capsules || []).map((c) => {
+      const ax = c.a[0], ay = c.a[1], az = c.a[2];
+      const bx = c.b[0], by = c.b[1], bz = c.b[2];
+      const abx = bx - ax, aby = by - ay, abz = bz - az;
+      const lenSq = abx * abx + aby * aby + abz * abz;
+      return {
+        name: c.name, ax, ay, az, bx, by, bz, abx, aby, abz,
+        invLenSq: lenSq > 1e-10 ? 1.0 / lenSq : 0.0,
+        ra: c.ra, rb: c.rb,
+      };
+    });
+  }
+
+  sampleTorsoSlice(y) {
+    const slices = this.torsoSlices;
+    const n = slices.length;
+    if (n === 0 || y < slices[0].y - 0.028 || y > slices[n - 1].y + 0.028) return null;
+    if (y <= slices[0].y) return slices[0];
+    if (y >= slices[n - 1].y) return slices[n - 1];
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (slices[mid].y <= y) lo = mid; else hi = mid;
+    }
+    const s0 = slices[lo], s1 = slices[hi];
+    const t = (y - s0.y) / Math.max(1e-6, s1.y - s0.y);
+    const out = {
+      y,
+      cx: (s0.cx ?? 0) + ((s1.cx ?? 0) - (s0.cx ?? 0)) * t,
+      cz: (s0.cz ?? 0) + ((s1.cz ?? 0) - (s0.cz ?? 0)) * t,
+      rx: s0.rx + (s1.rx - s0.rx) * t,
+      rzFront: s0.rzFront + (s1.rzFront - s0.rzFront) * t,
+      rzBack: s0.rzBack + (s1.rzBack - s0.rzBack) * t,
+      radii: null,
+    };
+    if (s0.radii && s1.radii && s0.radii.length === s1.radii.length) {
+      const k = s0.radii.length;
+      const arr = new Array(k);
+      for (let i = 0; i < k; i++) arr[i] = s0.radii[i] + (s1.radii[i] - s0.radii[i]) * t;
+      out.radii = arr;
+    }
+    return out;
+  }
+
+  sampleTorsoRadiusAt(slice, angleRad) {
+    if (slice.radii && slice.radii.length > 0) {
+      const k = slice.radii.length;
+      let a = angleRad % (Math.PI * 2);
+      if (a < 0) a += Math.PI * 2;
+      const f = (a / (Math.PI * 2)) * k;
+      const i0 = Math.floor(f) % k;
+      const i1 = (i0 + 1) % k;
+      const t = f - Math.floor(f);
+      return slice.radii[i0] + (slice.radii[i1] - slice.radii[i0]) * t;
+    }
+    const ca = Math.cos(angleRad), sa = Math.sin(angleRad);
+    const rz = ca >= 0 ? slice.rzFront : slice.rzBack;
+    return 1.0 / Math.max(1e-5, Math.hypot(sa / Math.max(0.01, slice.rx), ca / Math.max(0.01, rz)));
+  }
+
+  resolveParticle(pos, prevPos, i3, thickness, friction, outHits) {
+    let px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
+    let hit = false, hitFloor = false;
+    let lnx = 0, lny = 0, lnz = 0;
+
+    // 1. Exact 36-sector mesh-measured torso SDF
+    const slice = this.sampleTorsoSlice(py);
+    if (slice) {
+      const cx = slice.cx ?? 0, cz = slice.cz ?? 0;
+      const dx = px - cx, dz = pz - cz;
+      const d = Math.hypot(dx, dz);
+      const ang = Math.atan2(dx, dz);
+      const surfaceR = this.sampleTorsoRadiusAt(slice, ang) + thickness;
+      if (d < surfaceR) {
+        if (d < 1e-5) {
+          pz = cz + surfaceR; lnx = 0; lny = 0; lnz = 1;
+        } else {
+          const inv = 1.0 / d;
+          lnx = dx * inv; lny = 0; lnz = dz * inv;
+          // Smooth endcap near pelvic floor so bottom cloth wraps instead of popping sideways
+          if (py < this.torsoSlices[0].y + 0.006) {
+            const below = (this.torsoSlices[0].y + 0.002) - py;
+            const pushR = surfaceR - d;
+            if (below > 0.0 && below < pushR) {
+              py = this.torsoSlices[0].y - 0.002; lnx = 0; lny = -1; lnz = 0;
+            } else {
+              px = cx + lnx * surfaceR; pz = cz + lnz * surfaceR;
+            }
+          } else {
+            px = cx + lnx * surfaceR; pz = cz + lnz * surfaceR;
+          }
+        }
+        hit = true;
+      }
+    }
+
+    // 2. Tapered capsules (legs, knees, calves, ankles, feet, arms, head)
+    const caps = this.capsules;
+    for (let c = 0; c < caps.length; c++) {
+      const cap = caps[c];
+      const apx = px - cap.ax, apy = py - cap.ay, apz = pz - cap.az;
+      let t = (apx * cap.abx + apy * cap.aby + apz * cap.abz) * cap.invLenSq;
+      if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
+      const cx = cap.ax + cap.abx * t, cy = cap.ay + cap.aby * t, cz = cap.az + cap.abz * t;
+      const r = cap.ra + (cap.rb - cap.ra) * t + thickness;
+      const dx = px - cx, dy = py - cy, dz = pz - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < r * r) {
+        const dist = Math.sqrt(d2);
+        let nx, ny, nz;
+        if (dist > 1e-6) { const inv = 1.0 / dist; nx = dx * inv; ny = dy * inv; nz = dz * inv; }
+        else { nx = 0; ny = 0; nz = 1; }
+        const push = r - dist;
+        px += nx * push; py += ny * push; pz += nz * push;
+        lnx = nx; lny = ny; lnz = nz;
+        hit = true;
+      }
+    }
+
+    // 3. Studio floor plane with higher resting friction
+    const floorLim = this.floorY + thickness;
+    if (py < floorLim) {
+      py = floorLim; hit = true; hitFloor = true;
+      lnx = 0; lny = 1; lnz = 0;
+    }
+
+    if (hit) {
+      pos[i3] = px; pos[i3 + 1] = py; pos[i3 + 2] = pz;
+      const vx = px - prevPos[i3], vy = py - prevPos[i3 + 1], vz = pz - prevPos[i3 + 2];
+      const vn = vx * lnx + vy * lny + vz * lnz;
+      const tx = vx - vn * lnx, ty = vy - vn * lny, tz = vz - vn * lnz;
+      // Realistic soft cling on thighs/hips so untied garment drapes obliquely before slipping down!
+      const fric = hitFloor ? Math.min(0.94, friction * 1.45 + 0.30) : Math.min(0.86, friction);
+      const damp = 1.0 - fric;
+      prevPos[i3] = px - (tx * damp + (vn < 0 ? 0 : vn * lnx * 0.22));
+      prevPos[i3 + 1] = py - (ty * damp + (vn < 0 ? 0 : vn * lny * 0.22));
+      prevPos[i3 + 2] = pz - (tz * damp + (vn < 0 ? 0 : vn * lnz * 0.22));
+      if (outHits) { outHits.count++; outHits.speed += Math.hypot(tx, ty, tz); }
+    }
+  }
+
+  pushPointOutside(p, clearance = 0.011) {
+    const tmp = new Float32Array([p.x, p.y, p.z]);
+    const prev = new Float32Array([p.x, p.y, p.z]);
+    for (let it = 0; it < 4; it++) this.resolveParticle(tmp, prev, 0, clearance, 0.0, null);
+    p.set(tmp[0], tmp[1], tmp[2]);
+    return p;
+  }
+
+  buildDebugGroup() {
+    const group = new THREE.Group();
+    group.name = 'ColliderDebug';
+    const mat = new THREE.MeshBasicMaterial({ color: 0x4ef2d2, wireframe: true, transparent: true, opacity: 0.24, depthWrite: false });
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x56d8ff, transparent: true, opacity: 0.58 });
+    const up = new THREE.Vector3(0, 1, 0);
+    for (const c of this.capsules) {
+      const a = new THREE.Vector3(c.ax, c.ay, c.az), b = new THREE.Vector3(c.bx, c.by, c.bz);
+      const dir = new THREE.Vector3().subVectors(b, a);
+      const len = dir.length();
+      const mesh = new THREE.Mesh(new THREE.CylinderGeometry(c.rb, c.ra, Math.max(0.001, len), 10, 1, false), mat);
+      mesh.position.addVectors(a, b).multiplyScalar(0.5);
+      if (len > 1e-5) mesh.quaternion.setFromUnitVectors(up, dir.normalize());
+      group.add(mesh);
+    }
+    for (let i = 0; i < this.torsoSlices.length; i += 2) {
+      const s = this.torsoSlices[i];
+      const pts = [];
+      const segs = s.radii ? s.radii.length : 28;
+      for (let j = 0; j <= segs; j++) {
+        const ang = (j / segs) * Math.PI * 2;
+        const r = this.sampleTorsoRadiusAt(s, ang);
+        pts.push(new THREE.Vector3((s.cx ?? 0) + Math.sin(ang) * r, s.y, (s.cz ?? 0) + Math.cos(ang) * r));
+      }
+      group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lineMat));
+    }
+    return group;
+  }
+}
+
+export class ClothPiece {
+  constructor(opts) {
+    this.id = opts.id;
+    this.geometry = opts.geometry;
+    this.material = opts.material;
+    this.thickness = opts.thickness ?? 0.0055;
+    this.drag = opts.drag ?? 0.022;
+    this.friction = opts.friction ?? 0.48;
+    this.density = opts.density ?? 1.0;
+    this.selfCollide = opts.selfCollide ?? true;
+
+    const posAttr = this.geometry.getAttribute('position');
+    this.count = posAttr.count;
+    this.pos = new Float32Array(posAttr.array);
+    this.prevPos = new Float32Array(posAttr.array);
+    this.restPos = new Float32Array(posAttr.array);
+    this.invMass = new Float32Array(this.count);
+    this.invMass.fill(1.0 / this.density);
+
+    const indexAttr = this.geometry.getIndex();
+    this.indices = indexAttr ? new Uint32Array(indexAttr.array) : null;
+    this.triCount = this.indices ? this.indices.length / 3 : this.count / 3;
+
+    const sPairs = opts.structuralPairs || [];
+    this.distCount = sPairs.length;
+    this.distA = new Int32Array(this.distCount);
+    this.distB = new Int32Array(this.distCount);
+    this.distRest = new Float32Array(this.distCount);
+    this.distComp = new Float32Array(this.distCount);
+    this.distLambda = new Float32Array(this.distCount);
+    for (let i = 0; i < this.distCount; i++) {
+      const [a, b, rest, comp = 1.0] = sPairs[i];
+      this.distA[i] = a; this.distB[i] = b; this.distRest[i] = rest; this.distComp[i] = comp;
+    }
+
+    const bPairs = opts.bendPairs || [];
+    this.bendCount = bPairs.length;
+    this.bendA = new Int32Array(this.bendCount);
+    this.bendB = new Int32Array(this.bendCount);
+    this.bendRest = new Float32Array(this.bendCount);
+    this.bendLambda = new Float32Array(this.bendCount);
+    for (let i = 0; i < this.bendCount; i++) {
+      const [a, b, rest] = bPairs[i];
+      this.bendA[i] = a; this.bendB[i] = b; this.bendRest[i] = rest;
+    }
+
+    this.fasteners = (opts.fasteners || []).map((f) => ({
+      ...f,
+      active: true,
+      anchorVec: new THREE.Vector3(...f.anchor),
+      ringBaseVec: new THREE.Vector3(f.anchor[0] + (f.ringOffset?.[0] ?? 0), f.anchor[1] + (f.ringOffset?.[1] ?? -0.09), f.anchor[2] + (f.ringOffset?.[2] ?? 0.025)),
+      pullVec: new THREE.Vector3(),
+      members: f.members.map((m) => ({ idx: m.idx, offset: m.offset ? new THREE.Vector3(...m.offset) : new THREE.Vector3() })),
+    }));
+
+    this.mesh = new THREE.Mesh(this.geometry, this.material);
+    this.mesh.name = `Cloth_${this.id}`;
+    this.mesh.castShadow = true;
+    this.mesh.receiveShadow = true;
+    this.mesh.frustumCulled = false;
+
+    this.hashSize = 4096;
+    this.cellHead = new Int32Array(this.hashSize);
+    this.cellNext = new Int32Array(this.count);
+    this.adjSet = Array.from({ length: this.count }, () => new Set());
+    for (let i = 0; i < this.distCount; i++) { this.adjSet[this.distA[i]].add(this.distB[i]); this.adjSet[this.distB[i]].add(this.distA[i]); }
+    for (let i = 0; i < this.bendCount; i++) { this.adjSet[this.bendA[i]].add(this.bendB[i]); this.adjSet[this.bendB[i]].add(this.bendA[i]); }
+
+    this.grabPatch = null;
+    this.geometry.computeVertexNormals();
+  }
+
+  reset() {
+    this.pos.set(this.restPos);
+    this.prevPos.set(this.restPos);
+    this.distLambda.fill(0);
+    this.bendLambda.fill(0);
+    this.grabPatch = null;
+    for (const f of this.fasteners) { f.active = true; f.pullVec.set(0, 0, 0); }
+    this.syncGeometry();
+  }
+
+  releaseFastener(id, impulseDir = null) {
+    const f = this.fasteners.find((item) => item.id === id);
+    if (!f || !f.active) return false;
+    f.active = false;
+    f.pullVec.set(0, 0, 0);
+    // Gentle forward-and-down release so the lace peels obliquely across the thigh instead of snapping outward!
+    const ix = impulseDir ? impulseDir.x : (f.side === 'right' ? 0.0008 : (f.side === 'left' ? -0.0008 : 0));
+    const iy = impulseDir ? impulseDir.y : -0.0012;
+    const iz = impulseDir ? impulseDir.z : 0.0016;
+    for (const m of f.members) {
+      const i3 = m.idx * 3;
+      this.prevPos[i3] = this.pos[i3] - ix;
+      this.prevPos[i3 + 1] = this.pos[i3 + 1] - iy;
+      this.prevPos[i3 + 2] = this.pos[i3 + 2] - iz;
+    }
+    return true;
+  }
+
+  addFastenerAt(id, label, worldPos, radius = 0.022) {
+    const anchor = [worldPos.x, worldPos.y, worldPos.z];
+    const members = [];
+    for (let i = 0; i < this.count; i++) {
+      const i3 = i * 3;
+      const dx = this.pos[i3] - worldPos.x, dy = this.pos[i3 + 1] - worldPos.y, dz = this.pos[i3 + 2] - worldPos.z;
+      if (Math.hypot(dx, dy, dz) <= radius && members.length < 4) members.push({ idx: i, offset: new THREE.Vector3(dx, dy, dz) });
+    }
+    if (!members.length) {
+      let best = 0, bd = Infinity;
+      for (let i = 0; i < this.count; i++) {
+        const d = Math.hypot(this.pos[i * 3] - worldPos.x, this.pos[i * 3 + 1] - worldPos.y, this.pos[i * 3 + 2] - worldPos.z);
+        if (d < bd) { bd = d; best = i; }
+      }
+      members.push({ idx: best, offset: new THREE.Vector3() });
+    }
+    const side = worldPos.x < -0.04 ? 'right' : (worldPos.x > 0.04 ? 'left' : 'center');
+    const ringOff = [side === 'right' ? -0.024 : (side === 'left' ? 0.024 : 0), -0.088, 0.032];
+    const f = {
+      id, label, side, custom: true, anchor, bowAnchor: anchor, ringOffset: ringOff, active: true,
+      anchorVec: new THREE.Vector3(...anchor),
+      ringBaseVec: new THREE.Vector3(anchor[0] + ringOff[0], anchor[1] + ringOff[1], anchor[2] + ringOff[2]),
+      pullVec: new THREE.Vector3(), members,
+    };
+    this.fasteners.push(f);
+    return f;
+  }
+
+  removeFastenerById(id) {
+    const idx = this.fasteners.findIndex((f) => f.id === id);
+    if (idx === -1) return false;
+    this.fasteners.splice(idx, 1);
+    return true;
+  }
+
+  clearAllFasteners() { this.fasteners = []; }
+
+  setGrabPatch(hitIdx, hitWorldPos, radius = 0.095) {
+    const patch = [];
+    for (let i = 0; i < this.count; i++) {
+      const i3 = i * 3;
+      const dx = this.pos[i3] - hitWorldPos.x, dy = this.pos[i3 + 1] - hitWorldPos.y, dz = this.pos[i3 + 2] - hitWorldPos.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d <= radius) { const w = Math.cos((d / radius) * Math.PI * 0.5); patch.push({ idx: i, weight: w * w, dx, dy, dz }); }
+    }
+    if (!patch.length && hitIdx >= 0) patch.push({ idx: hitIdx, weight: 1.0, dx: 0, dy: 0, dz: 0 });
+    this.grabPatch = patch;
+  }
+
+  moveGrabPatch(targetWorldPos) {
+    if (!this.grabPatch) return;
+    for (const g of this.grabPatch) {
+      const i3 = g.idx * 3;
+      const s = 0.45 * g.weight + 0.15;
+      this.pos[i3] += (targetWorldPos.x + g.dx - this.pos[i3]) * s;
+      this.pos[i3 + 1] += (targetWorldPos.y + g.dy - this.pos[i3 + 1]) * s;
+      this.pos[i3 + 2] += (targetWorldPos.z + g.dz - this.pos[i3 + 2]) * s;
+    }
+  }
+
+  clearGrabPatch() { this.grabPatch = null; }
+
+  step(dt, params, collider, outHits) {
+    const substeps = params.substeps ?? 10;
+    const h = dt / substeps;
+    const h2 = h * h;
+    const g = params.gravity ?? -9.81;
+    const airDamp = Math.pow(Math.max(0.0, 1.0 - (params.airDrag ?? 0.11)), h * 60 / substeps);
+    const windX = params.windX ?? 0, windY = params.windY ?? 0, windZ = params.windZ ?? 0;
+    const windStrength = Math.hypot(windX, windY, windZ);
+    const stretchComp = (params.stretchCompliance ?? 0.000018) / h2;
+    const bendComp = (params.bendCompliance ?? 0.0022) / h2;
+
+    const pos = this.pos, prev = this.prevPos, invMass = this.invMass, count = this.count;
+    const fxArr = this._windForces && this._windForces.length === count * 3 ? this._windForces : (this._windForces = new Float32Array(count * 3));
+    fxArr.fill(0);
+    if (this.indices && (windStrength > 0.02 || this.drag > 0.0)) {
+      const idx = this.indices, dragScale = this.drag * 12.0;
+      for (let t = 0; t < idx.length; t += 3) {
+        const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+        const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+        const e1x = pos[b3] - pos[a3], e1y = pos[b3 + 1] - pos[a3 + 1], e1z = pos[b3 + 2] - pos[a3 + 2];
+        const e2x = pos[c3] - pos[a3], e2y = pos[c3 + 1] - pos[a3 + 1], e2z = pos[c3 + 2] - pos[a3 + 2];
+        const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+        const area2 = Math.hypot(nx, ny, nz);
+        if (area2 < 1e-8) continue;
+        const unx = nx / area2, uny = ny / area2, unz = nz / area2;
+        const rvx = windX - (pos[a3] - prev[a3]) / Math.max(1e-5, h);
+        const rvy = windY - (pos[a3 + 1] - prev[a3 + 1]) / Math.max(1e-5, h);
+        const rvz = windZ - (pos[a3 + 2] - prev[a3 + 2]) / Math.max(1e-5, h);
+        const mag = (rvx * unx + rvy * uny + rvz * unz) * area2 * dragScale * 0.5;
+        fxArr[a3] += unx * mag; fxArr[a3 + 1] += uny * mag; fxArr[a3 + 2] += unz * mag;
+        fxArr[b3] += unx * mag; fxArr[b3 + 1] += uny * mag; fxArr[b3 + 2] += unz * mag;
+        fxArr[c3] += unx * mag; fxArr[c3 + 1] += uny * mag; fxArr[c3 + 2] += unz * mag;
+      }
+    }
+
+    const dA = this.distA, dB = this.distB, dRest = this.distRest, dComp = this.distComp, dLam = this.distLambda;
+    const bA = this.bendA, bB = this.bendB, bRest = this.bendRest, bLam = this.bendLambda;
+    const fasteners = this.fasteners, thickness = this.thickness, friction = this.friction;
+    const maxStepVel = 0.028;
+
+    for (let s = 0; s < substeps; s++) {
+      for (let i = 0; i < count; i++) {
+        const w = invMass[i]; if (w <= 0) continue;
+        const i3 = i * 3;
+        let vx = (pos[i3] - prev[i3]) * airDamp;
+        let vy = (pos[i3 + 1] - prev[i3 + 1]) * airDamp;
+        let vz = (pos[i3 + 2] - prev[i3 + 2]) * airDamp;
+        const sp = Math.hypot(vx, vy, vz);
+        if (sp > maxStepVel) { const k = maxStepVel / sp; vx *= k; vy *= k; vz *= k; }
+        prev[i3] = pos[i3]; prev[i3 + 1] = pos[i3 + 1]; prev[i3 + 2] = pos[i3 + 2];
+        pos[i3] += vx + fxArr[i3] * w * h2;
+        pos[i3 + 1] += vy + (g + fxArr[i3 + 1] * w) * h2;
+        pos[i3 + 2] += vz + fxArr[i3 + 2] * w * h2;
+      }
+
+      for (let k = 0; k < fasteners.length; k++) {
+        const f = fasteners[k]; if (!f.active) continue;
+        const ax = f.anchorVec.x + f.pullVec.x, ay = f.anchorVec.y + f.pullVec.y, az = f.anchorVec.z + f.pullVec.z;
+        for (let m = 0; m < f.members.length; m++) {
+          const mem = f.members[m], i3 = mem.idx * 3;
+          pos[i3] = ax + mem.offset.x; pos[i3 + 1] = ay + mem.offset.y; pos[i3 + 2] = az + mem.offset.z;
+        }
+      }
+
+      dLam.fill(0); bLam.fill(0);
+      for (let i = 0; i < this.distCount; i++) {
+        const a = dA[i], b = dB[i], wa = invMass[a], wb = invMass[b], wSum = wa + wb;
+        if (wSum <= 0) continue;
+        const a3 = a * 3, b3 = b * 3;
+        const dx = pos[a3] - pos[b3], dy = pos[a3 + 1] - pos[b3 + 1], dz = pos[a3 + 2] - pos[b3 + 2];
+        const len = Math.hypot(dx, dy, dz); if (len < 1e-7) continue;
+        const alpha = stretchComp * dComp[i];
+        const dLambda = (-(len - dRest[i]) - alpha * dLam[i]) / (wSum + alpha);
+        dLam[i] += dLambda;
+        const scale = dLambda / len;
+        pos[a3] += dx * scale * wa; pos[a3 + 1] += dy * scale * wa; pos[a3 + 2] += dz * scale * wa;
+        pos[b3] -= dx * scale * wb; pos[b3 + 1] -= dy * scale * wb; pos[b3 + 2] -= dz * scale * wb;
+      }
+
+      for (let i = 0; i < this.bendCount; i++) {
+        const a = bA[i], b = bB[i], wa = invMass[a], wb = invMass[b], wSum = wa + wb;
+        if (wSum <= 0) continue;
+        const a3 = a * 3, b3 = b * 3;
+        const dx = pos[a3] - pos[b3], dy = pos[a3 + 1] - pos[b3 + 1], dz = pos[a3 + 2] - pos[b3 + 2];
+        const len = Math.hypot(dx, dy, dz); if (len < 1e-7) continue;
+        const dLambda = (-(len - bRest[i]) - bendComp * bLam[i]) / (wSum + bendComp);
+        bLam[i] += dLambda;
+        const scale = dLambda / len;
+        pos[a3] += dx * scale * wa; pos[a3 + 1] += dy * scale * wa; pos[a3 + 2] += dz * scale * wa;
+        pos[b3] -= dx * scale * wb; pos[b3 + 1] -= dy * scale * wb; pos[b3 + 2] -= dz * scale * wb;
+      }
+
+      if (this.selfCollide && (s & 1) === 1 && count > 40) this._resolveSelfCollisions();
+      for (let i = 0; i < count; i++) collider.resolveParticle(pos, prev, i * 3, thickness, friction, s === 0 ? outHits : null);
+
+      for (let k = 0; k < fasteners.length; k++) {
+        const f = fasteners[k]; if (!f.active) continue;
+        const ax = f.anchorVec.x + f.pullVec.x, ay = f.anchorVec.y + f.pullVec.y, az = f.anchorVec.z + f.pullVec.z;
+        for (let m = 0; m < f.members.length; m++) {
+          const mem = f.members[m], i3 = mem.idx * 3;
+          pos[i3] = ax + mem.offset.x; pos[i3 + 1] = ay + mem.offset.y; pos[i3 + 2] = az + mem.offset.z;
+        }
+      }
+    }
+    this.syncGeometry();
+  }
+
+  _resolveSelfCollisions() {
+    const pos = this.pos, minDist = Math.max(0.011, this.thickness * 2.5), minDistSq = minDist * minDist;
+    const invCell = 1.0 / (minDist * 1.4), hashSize = this.hashSize, head = this.cellHead, next = this.cellNext;
+    head.fill(-1);
+    for (let i = 0; i < this.count; i++) {
+      const i3 = i * 3;
+      const h = (((Math.floor(pos[i3] * invCell) * 73856093) ^ (Math.floor(pos[i3 + 1] * invCell) * 19349663) ^ (Math.floor(pos[i3 + 2] * invCell) * 83492791)) & (hashSize - 1));
+      next[i] = head[h]; head[h] = i;
+    }
+    for (let i = 0; i < this.count; i++) {
+      const i3 = i * 3, px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
+      const cx = Math.floor(px * invCell), cy = Math.floor(py * invCell), cz = Math.floor(pz * invCell), adj = this.adjSet[i];
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) for (let oz = -1; oz <= 1; oz++) {
+        let j = head[((((cx + ox) * 73856093) ^ ((cy + oy) * 19349663) ^ ((cz + oz) * 83492791)) & (hashSize - 1))];
+        while (j !== -1) {
+          if (j > i && !adj.has(j)) {
+            const j3 = j * 3, dx = px - pos[j3], dy = py - pos[j3 + 1], dz = pz - pos[j3 + 2];
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 > 1e-10 && d2 < minDistSq) {
+              const d = Math.sqrt(d2), inv = ((minDist - d) * 0.28) / d;
+              pos[i3] += dx * inv; pos[i3 + 1] += dy * inv; pos[i3 + 2] += dz * inv;
+              pos[j3] -= dx * inv; pos[j3 + 1] -= dy * inv; pos[j3 + 2] -= dz * inv;
+            }
+          }
+          j = next[j];
+        }
+      }
+    }
+  }
+
+  syncGeometry() {
+    const posAttr = this.geometry.getAttribute('position');
+    posAttr.array.set(this.pos);
+    posAttr.needsUpdate = true;
+    this.geometry.computeVertexNormals();
+  }
+}
+
+/**
+ * Physics-driven dangling ribbon tail with optional interactive pull-ring binding
+ * (`fastenerId`) so golden/mint rings literally swing at the end of soft falling silk strings!
+ */
+export class RibbonTail {
+  constructor({ parentCloth, anchorIdx, fastenerId = null, segments = 10, segLen = 0.019, width = 0.0082, color = 0x15161b, initialDir = [0, -1, 0.06], ringDrift = null }) {
+    this.parentCloth = parentCloth;
+    this.anchorIdx = anchorIdx;
+    this.fastenerId = fastenerId;
+    this.segments = segments;
+    this.segLen = segLen;
+    this.width = width;
+    this.count = segments + 1;
+    this.pos = new Float32Array(this.count * 3);
+    this.prevPos = new Float32Array(this.count * 3);
+    this.initialDir = new THREE.Vector3(...initialDir).normalize();
+    this.ringDrift = ringDrift ? new THREE.Vector3(...ringDrift) : null;
+    this.ringAttached = Boolean(fastenerId);
+    this.pinnedTipTarget = null; // THREE.Vector3 while user is pulling the ring at the end of this ribbon!
+
+    const verts = new Float32Array(this.count * 2 * 3);
+    const indices = [];
+    for (let i = 0; i < segments; i++) {
+      const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+      indices.push(a, c, b, b, c, d);
+    }
+    this.geometry = new THREE.BufferGeometry();
+    this.geometry.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    this.geometry.setIndex(indices);
+    this.material = new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.08, side: THREE.DoubleSide });
+    this.mesh = new THREE.Mesh(this.geometry, this.material);
+    this.mesh.castShadow = true;
+    this.mesh.frustumCulled = false;
+    this.reset();
+  }
+
+  getTipVector(out = new THREE.Vector3()) {
+    const i3 = this.segments * 3;
+    return out.set(this.pos[i3], this.pos[i3 + 1], this.pos[i3 + 2]);
+  }
+
+  reset() {
+    const a3 = this.anchorIdx * 3;
+    const ax = this.parentCloth.pos[a3], ay = this.parentCloth.pos[a3 + 1], az = this.parentCloth.pos[a3 + 2];
+    for (let i = 0; i < this.count; i++) {
+      const i3 = i * 3;
+      this.pos[i3] = ax + this.initialDir.x * this.segLen * i;
+      this.pos[i3 + 1] = ay + this.initialDir.y * this.segLen * i;
+      this.pos[i3 + 2] = az + this.initialDir.z * this.segLen * i;
+    }
+    this.prevPos.set(this.pos);
+    this.pinnedTipTarget = null;
+    this.ringAttached = Boolean(this.fastenerId);
+    this.syncGeometry();
+  }
+
+  step(dt, params, collider) {
+    const substeps = 6, h = dt / substeps, h2 = h * h, g = params.gravity ?? -9.81;
+    const windX = params.windX ?? 0, windZ = params.windZ ?? 0;
+    const a3 = this.anchorIdx * 3;
+    const ax = this.parentCloth.pos[a3], ay = this.parentCloth.pos[a3 + 1], az = this.parentCloth.pos[a3 + 2];
+
+    for (let s = 0; s < substeps; s++) {
+      this.pos[0] = ax; this.pos[1] = ay; this.pos[2] = az;
+      for (let i = 1; i < this.count; i++) {
+        const i3 = i * 3;
+        const vx = (this.pos[i3] - this.prevPos[i3]) * 0.96;
+        const vy = (this.pos[i3 + 1] - this.prevPos[i3 + 1]) * 0.96;
+        const vz = (this.pos[i3 + 2] - this.prevPos[i3 + 2]) * 0.96;
+        this.prevPos[i3] = this.pos[i3]; this.prevPos[i3 + 1] = this.pos[i3 + 1]; this.prevPos[i3 + 2] = this.pos[i3 + 2];
+        const driftX = (this.ringAttached && this.ringDrift) ? this.ringDrift.x * (i / this.segments) : 0;
+        const driftY = (this.ringAttached && this.ringDrift) ? this.ringDrift.y * (i / this.segments) : 0;
+        const driftZ = (this.ringAttached && this.ringDrift) ? this.ringDrift.z * (i / this.segments) : 0;
+        this.pos[i3] += vx + (windX * 0.25 + driftX) * h2;
+        this.pos[i3 + 1] += vy + (g + driftY) * h2;
+        this.pos[i3 + 2] += vz + (windZ * 0.25 + driftZ) * h2;
+      }
+      if (this.pinnedTipTarget) {
+        const t3 = this.segments * 3;
+        this.pos[t3] = this.pinnedTipTarget.x;
+        this.pos[t3 + 1] = this.pinnedTipTarget.y;
+        this.pos[t3 + 2] = this.pinnedTipTarget.z;
+      }
+      for (let it = 0; it < 4; it++) {
+        this.pos[0] = ax; this.pos[1] = ay; this.pos[2] = az;
+        if (this.pinnedTipTarget) {
+          const t3 = this.segments * 3;
+          this.pos[t3] = this.pinnedTipTarget.x;
+          this.pos[t3 + 1] = this.pinnedTipTarget.y;
+          this.pos[t3 + 2] = this.pinnedTipTarget.z;
+        }
+        for (let i = 0; i < this.segments; i++) {
+          const i0 = i * 3, i1 = (i + 1) * 3;
+          const dx = this.pos[i1] - this.pos[i0], dy = this.pos[i1 + 1] - this.pos[i0 + 1], dz = this.pos[i1 + 2] - this.pos[i0 + 2];
+          const d = Math.hypot(dx, dy, dz); if (d < 1e-6) continue;
+          const diff = (d - this.segLen) / d;
+          const tipFixed = this.pinnedTipTarget && i === this.segments - 1;
+          if (i === 0) {
+            this.pos[i1] -= dx * diff; this.pos[i1 + 1] -= dy * diff; this.pos[i1 + 2] -= dz * diff;
+          } else if (tipFixed) {
+            this.pos[i0] += dx * diff; this.pos[i0 + 1] += dy * diff; this.pos[i0 + 2] += dz * diff;
+          } else {
+            this.pos[i0] += dx * diff * 0.5; this.pos[i0 + 1] += dy * diff * 0.5; this.pos[i0 + 2] += dz * diff * 0.5;
+            this.pos[i1] -= dx * diff * 0.5; this.pos[i1 + 1] -= dy * diff * 0.5; this.pos[i1 + 2] -= dz * diff * 0.5;
+          }
+        }
+      }
+      for (let i = 1; i < this.count; i++) {
+        if (this.pinnedTipTarget && i === this.segments) continue;
+        const tipClear = (this.ringAttached && i >= this.segments - 2) ? 0.024 : 0.0085;
+        collider.resolveParticle(this.pos, this.prevPos, i * 3, tipClear, 0.36, null);
+      }
+    }
+    this.syncGeometry();
+  }
+
+  syncGeometry() {
+    const arr = this.geometry.getAttribute('position').array;
+    const hw = this.width * 0.5;
+    for (let i = 0; i < this.count; i++) {
+      const i3 = i * 3, p = this.pos;
+      const tx = i < this.segments ? p[(i + 1) * 3] - p[i3] : p[i3] - p[(i - 1) * 3];
+      const ty = i < this.segments ? p[(i + 1) * 3 + 1] - p[i3 + 1] : p[i3 + 1] - p[(i - 1) * 3 + 1];
+      let sx = ty, sy = -tx, sz = 0;
+      let sl = Math.hypot(sx, sy, sz);
+      if (sl < 1e-4) { sx = 0; sy = 0; sz = 1; sl = 1; }
+      const k = hw / sl; sx *= k; sy *= k; sz *= k;
+      const v6 = i * 6;
+      arr[v6] = p[i3] - sx; arr[v6 + 1] = p[i3 + 1] - sy; arr[v6 + 2] = p[i3 + 2] - sz;
+      arr[v6 + 3] = p[i3] + sx; arr[v6 + 4] = p[i3 + 1] + sy; arr[v6 + 5] = p[i3 + 2] + sz;
+    }
+    this.geometry.getAttribute('position').needsUpdate = true;
+    this.geometry.computeVertexNormals();
+  }
+}

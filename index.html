@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClothLab 3D · 实时交互布料物理引擎</title>
+  <link rel="stylesheet" href="./src/style.css?v=17" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three/build/three.module.js",
+      "three/addons/": "./vendor/three/examples/jsm/",
+      "@mediapipe/tasks-vision": "./vendor/mediapipe/vision_bundle.mjs"
+    }
+  }
+  </script>
+</head>
+<body>
+  <canvas id="viewport"></canvas>
+
+  <div class="drop-overlay" id="dropOverlay">
+    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ / .GLB / .GLTF 服装网格</div>
+  </div>
+
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="spinner"></div>
+    <div style="font-size:13px;letter-spacing:0.04em;" data-i18n="loadingText">正在加载无缝白模与 XPBD 布料引擎…</div>
+  </div>
+
+  <div class="cam-pip hidden" id="camPip">
+    <div class="cam-pip-head">
+      <span id="camStatus" data-i18n="camWaiting">等待摄像头…</span>
+      <button class="pip-close" id="camClose">×</button>
+    </div>
+    <div class="cam-pip-body">
+      <video id="camVideo" playsinline muted autoplay></video>
+      <canvas id="camCanvas" width="320" height="240"></canvas>
+    </div>
+  </div>
+
+  <button class="panel-toggle" id="panelToggle">控制面板</button>
+
+  <aside class="panel collapsed" id="controlPanel">
+    <div class="section">
+      <div class="section-label" data-i18n="secLang">界面语言</div>
+      <div class="lang-row" id="langButtons">
+        <button class="lang-btn active" data-lang="zh">中</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+        <button class="lang-btn" data-lang="ja">日</button>
+        <button class="lang-btn" data-lang="ko">한</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secMode">交互模式</div>
+      <div class="btn-grid" id="modeButtons">
+        <button class="btn active" data-mode="untie" data-i18n="modeUntie">解扣抓手</button>
+        <button class="btn" data-mode="drag" data-i18n="modeDrag">自由拽布</button>
+        <button class="btn" data-mode="pin" data-i18n="modePin">自选系带</button>
+        <button class="btn" data-mode="wind" data-i18n="modeWind">阵风吹拂</button>
+      </div>
+      <div class="pin-tools hidden" id="pinTools">
+        <div class="tiny-note" data-i18n="pinNote">左键点布面添加系带 · 点已有圆环删除</div>
+        <div class="btn-grid" style="margin-top:6px;">
+          <button class="btn" id="btnSavePins" data-i18n="btnSavePins">保存系带</button>
+          <button class="btn" id="btnClearPins" data-i18n="btnClearPins">清空系带</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secQuick">快捷操作</div>
+      <div class="btn-grid">
+        <button class="btn primary" id="btnReset" data-i18n="btnReset">全部复原</button>
+        <button class="btn" id="btnUntieNext" data-i18n="btnUntieNext">解下一扣</button>
+        <button class="btn" id="btnUntieLeft" data-i18n="btnUntieLeft">解开左侧</button>
+        <button class="btn" id="btnUntieRight" data-i18n="btnUntieRight">解开右侧</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secGarment">服装预设 & 自定义导入</div>
+      <div class="btn-grid" id="garmentButtons"></div>
+      <div style="margin-top:7px;">
+        <select id="importFitMode" class="select-input">
+          <option value="auto_top" data-i18n="fitTop">导入贴合：自动穿在上装</option>
+          <option value="auto_waist" data-i18n="fitWaist">导入贴合：自动围在腰臀</option>
+          <option value="auto_cape" data-i18n="fitCape">导入贴合：自动披在肩背</option>
+          <option value="keep" data-i18n="fitKeep">导入贴合：保留原尺寸位置</option>
+        </select>
+        <input type="file" id="importFileInput" accept=".obj,.glb,.gltf" hidden />
+        <button class="btn" id="btnImportGarment" style="width:100%;margin-top:5px;" data-i18n="btnImport">导入衣服 (.OBJ / .GLB)</button>
+      </div>
+      <div class="hidden" id="customFitPanel" style="margin-top:7px;">
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="impScale">导入缩放</span><span id="valImpScale">1.00</span></div>
+          <input type="range" id="sldImpScale" min="0.4" max="2.0" step="0.05" value="1.0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="impY">高度偏移</span><span id="valImpY">0.00m</span></div>
+          <input type="range" id="sldImpY" min="-0.5" max="0.5" step="0.02" value="0.0" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="impZ">前后偏移</span><span id="valImpZ">0.00m</span></div>
+          <input type="range" id="sldImpZ" min="-0.3" max="0.3" step="0.01" value="0.0" />
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secFabric">面料材质</div>
+      <div class="chip-row" id="fabricButtons"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secCam">镜头视角</div>
+      <div class="btn-grid cols-3" id="cameraButtons">
+        <button class="btn active" data-cam="full" data-i18n="camFull">全身</button>
+        <button class="btn" data-cam="waist" data-i18n="camWaist">腰臀</button>
+        <button class="btn" data-cam="upper" data-i18n="camUpper">上身</button>
+        <button class="btn" data-cam="top" data-i18n="camTop">俯视</button>
+        <button class="btn" data-cam="feet" data-i18n="camFeet">脚趾特写</button>
+        <button class="btn" data-cam="side" data-i18n="camSide">侧面</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secPhys">物理参数</div>
+      <div class="slider-row">
+        <div class="slider-head"><span data-i18n="physGravity">重力</span><span id="valGravity">-9.8 m/s²</span></div>
+        <input type="range" id="sldGravity" min="-18" max="-2" step="0.2" value="-9.8" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span data-i18n="physStiff">面料刚度</span><span id="valStiffness">0.35</span></div>
+        <input type="range" id="sldStiffness" min="0.05" max="1.0" step="0.05" value="0.35" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span data-i18n="physWind">持续风力</span><span id="valWind">0.0</span></div>
+        <input type="range" id="sldWind" min="0" max="6.0" step="0.2" value="0.0" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span data-i18n="physSpeed">播放速度</span><span id="valSpeed">1.0x</span></div>
+        <input type="range" id="sldSpeed" min="0.2" max="1.2" step="0.1" value="1.0" />
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secCamDebug">摄像头手势 & 调试</div>
+      <button class="btn" id="btnWebcam" style="width:100%;margin-bottom:6px;">开启摄像头手势追踪</button>
+      <div class="btn-grid cols-3">
+        <button class="btn" id="btnColliders" data-i18n="btnColliders">碰撞体</button>
+        <button class="btn" id="btnWire" data-i18n="btnWire">线框</button>
+        <button class="btn active" id="btnAudio">音效开</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secStats">实时状态</div>
+      <div class="panel-stats">
+        <span>FPS <strong id="statFps">60</strong></span>
+        <span><em style="font-style:normal;" data-i18n="statPins">系带</em> <strong id="statPins">0/0</strong></span>
+        <span><em style="font-style:normal;" data-i18n="statVerts">粒子</em> <strong id="statVerts">0</strong></span>
+        <span><em style="font-style:normal;" data-i18n="statCons">约束</em> <strong id="statCons">0</strong></span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+  <div class="ring-tooltip" id="ringTooltip"></div>
+  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 切到「自选系带」可在任意处加扣 · 可直接拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
+
+  <script type="module" src="./src/main.js?v=20"></script>
+</body>
+</html>

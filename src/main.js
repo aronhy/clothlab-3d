@@ -1,0 +1,890 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=12';
+import { createFabricLibrary } from './textures.js?v=14';
+import { GARMENT_PRESETS } from './garments.js?v=15';
+import { importCustomGarmentFile } from './cloth-importer.js';
+import { WebcamHandTracker } from './hand-tracker.js';
+import { ClothAudio } from './audio.js';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=19';
+
+const canvas = document.getElementById('viewport');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+
+// Soft cool-slate studio gradient dome matching reference video luminance
+const bgGeo = new THREE.SphereGeometry(28, 32, 24);
+const bgMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: {
+    cTop: { value: new THREE.Color('#3e4c56') },
+    cMid: { value: new THREE.Color('#77858f') },
+    cBot: { value: new THREE.Color('#84919a') },
+  },
+  vertexShader: `varying vec3 vWorldPos; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+  fragmentShader: `uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot; varying vec3 vWorldPos; void main() { float h = normalize(vWorldPos).y; vec3 col = mix(cBot, cMid, smoothstep(-0.22, 0.10, h)); col = mix(col, cTop, smoothstep(0.10, 0.72, h)); gl_FragColor = vec4(col, 1.0); }`,
+});
+scene.add(new THREE.Mesh(bgGeo, bgMat));
+
+const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.05, 50);
+camera.position.set(0.0, 1.08, 3.22);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0.0, 0.94, 0.0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 0.35;
+controls.maxDistance = 6.0;
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.update();
+
+// Creamy soft studio lighting (luminous porcelain with gentle shadows, zero harsh black cast!)
+scene.add(new THREE.HemisphereLight(0xf7fbff, 0x7b8994, 1.18));
+
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.38);
+keyLight.position.set(1.2, 3.6, 2.9);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(2048, 2048);
+keyLight.shadow.camera.near = 0.5;
+keyLight.shadow.camera.far = 11.0;
+const sExt = 1.75;
+keyLight.shadow.camera.left = -sExt; keyLight.shadow.camera.right = sExt; keyLight.shadow.camera.top = sExt + 0.7; keyLight.shadow.camera.bottom = -sExt;
+keyLight.shadow.bias = -0.00025; keyLight.shadow.normalBias = 0.015; keyLight.shadow.radius = 6;
+scene.add(keyLight);
+
+const fillLight = new THREE.DirectionalLight(0xe4eff9, 0.92);
+fillLight.position.set(-2.4, 2.0, 1.8);
+scene.add(fillLight);
+
+const rimLight = new THREE.DirectionalLight(0xf5faff, 0.85);
+rimLight.position.set(-0.5, 2.4, -2.5);
+scene.add(rimLight);
+
+const floorAlphaCanvas = document.createElement('canvas');
+floorAlphaCanvas.width = 512; floorAlphaCanvas.height = 512;
+{
+  const c = floorAlphaCanvas.getContext('2d');
+  const g = c.createRadialGradient(256, 256, 40, 256, 256, 250);
+  g.addColorStop(0.0, '#ffffff'); g.addColorStop(0.30, '#e8e8e8'); g.addColorStop(0.64, '#606060'); g.addColorStop(1.0, '#000000');
+  c.fillStyle = g; c.fillRect(0, 0, 512, 512);
+}
+const floorMesh = new THREE.Mesh(
+  new THREE.CircleGeometry(7.2, 72).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x87949e, roughness: 0.95, metalness: 0.0, transparent: true, alphaMap: new THREE.CanvasTexture(floorAlphaCanvas) }),
+);
+floorMesh.receiveShadow = true;
+scene.add(floorMesh);
+
+function buildStageRing(radius, thickness, opacity) {
+  const m = new THREE.Mesh(
+    new THREE.RingGeometry(radius - thickness, radius, 96).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xf7fbff, transparent: true, opacity, depthWrite: false }),
+  );
+  m.position.y = 0.0012;
+  return m;
+}
+scene.add(buildStageRing(0.56, 0.0040, 0.42));
+scene.add(buildStageRing(0.60, 0.0015, 0.22));
+{
+  const pts = [];
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const len = i % 4 === 0 ? 0.022 : 0.011;
+    pts.push(new THREE.Vector3(Math.cos(a) * 0.56, 0.0013, Math.sin(a) * 0.56));
+    pts.push(new THREE.Vector3(Math.cos(a) * (0.56 + len), 0.0013, Math.sin(a) * (0.56 + len)));
+  }
+  scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf5f9fd, transparent: true, opacity: 0.26 })));
+}
+
+const CAMERA_PRESETS = {
+  full:  { pos: new THREE.Vector3(0.0, 1.08, 3.22), target: new THREE.Vector3(0.0, 0.94, 0.0) },
+  waist: { pos: new THREE.Vector3(0.0, 0.98, 1.26), target: new THREE.Vector3(0.0, 0.88, 0.0) },
+  upper: { pos: new THREE.Vector3(0.0, 1.44, 1.36), target: new THREE.Vector3(0.0, 1.33, 0.0) },
+  top:   { pos: new THREE.Vector3(0.18, 1.72, 0.92), target: new THREE.Vector3(0.0, 0.06, 0.02) },
+  feet:  { pos: new THREE.Vector3(0.06, 0.28, 0.56), target: new THREE.Vector3(0.0, 0.03, -0.04) },
+  side:  { pos: new THREE.Vector3(2.55, 1.06, 0.52), target: new THREE.Vector3(0.0, 0.94, 0.0) },
+};
+let camLerp = null;
+function goToCamera(key) {
+  const p = CAMERA_PRESETS[key];
+  if (!p) return;
+  camLerp = { startPos: camera.position.clone(), endPos: p.pos.clone(), startTgt: controls.target.clone(), endTgt: p.target.clone(), t: 0 };
+  document.querySelectorAll('#cameraButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === key));
+}
+
+const state = {
+  mode: 'untie', garmentId: 'lace_ensemble', fabricId: 'black_lace',
+  gravity: -9.8, stiffness: 0.35, wind: 0.0, speed: 1.0,
+  showColliders: false, wireframe: false, audioEnabled: true, webcamActive: false,
+};
+
+const audio = new ClothAudio();
+const fabricLib = createFabricLibrary();
+const loader = new GLTFLoader();
+let collider = null;
+let colliderDebugGroup = null;
+let lastCustomFile = null;
+let customPinCounter = 1;
+
+const garmentGroup = new THREE.Group();
+scene.add(garmentGroup);
+const ringGroup = new THREE.Group();
+scene.add(ringGroup);
+
+let activeGarment = null;
+let ringVisuals = [];
+
+let toastTimer = null;
+const toastEl = document.getElementById('toast');
+function showToast(msg, ms = 2400) {
+  toastEl.textContent = msg; toastEl.classList.add('show');
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+}
+
+// Creamy satin-porcelain finish
+const porcelainMat = new THREE.MeshPhysicalMaterial({
+  color: 0xf4f6f8, roughness: 0.28, metalness: 0.0, clearcoat: 0.22, clearcoatRoughness: 0.22,
+});
+
+async function loadFemaleMannequin() {
+  const v = '?v=18';
+  const [collData, gltf] = await Promise.all([
+    fetch(`./assets/colliders_female.json${v}`, { cache: 'no-store' }).then((r) => r.json()),
+    loader.loadAsync(`./assets/mannequin_female.glb${v}`),
+  ]);
+  const root = gltf.scene;
+  root.traverse((obj) => { if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; obj.material = porcelainMat; } });
+  scene.add(root);
+  collider = new MannequinCollider(collData);
+  colliderDebugGroup = collider.buildDebugGroup();
+  colliderDebugGroup.visible = state.showColliders;
+  scene.add(colliderDebugGroup);
+  loadGarment('lace_ensemble', state.fabricId);
+}
+
+// ---------- Seamless One-Piece Dual-Pose Translucent Ghost Hand ----------
+const handState = {
+  loaded: false,
+  pivot: new THREE.Group(),
+  openMesh: null, openPre: null, openMat: null,
+  pinchMesh: null, pinchPre: null, pinchMat: null,
+  openTip: new THREE.Vector3(0.046, 0.112, 0.043),
+  pinchTip: new THREE.Vector3(0.024, 0.056, 0.079),
+  targetPos: new THREE.Vector3(0.32, 0.90, 0.30),
+  curPos: new THREE.Vector3(0.32, 0.90, 0.30),
+  pinchAmount: 0,
+  targetPinch: 0,
+  visible: false,
+  curOpacity: 0,
+  lastActiveTime: 0,
+  scale: 1.24,
+};
+handState.pivot.rotation.order = 'ZXY';
+scene.add(handState.pivot);
+
+function createGhostMaterial() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthTest: true, depthFunc: THREE.LessEqualDepth, side: THREE.FrontSide,
+    uniforms: { uColor: { value: new THREE.Color('#dce3ea') }, uRim: { value: new THREE.Color('#ffffff') }, uOpacity: { value: 0.0 } },
+    vertexShader: `varying vec3 vNormalV; varying vec3 vViewDir; varying float vLocalY; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vNormalV = normalize(normalMatrix * normal); vViewDir = normalize(-mv.xyz); vLocalY = position.y; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uColor; uniform vec3 uRim; uniform float uOpacity; varying vec3 vNormalV; varying vec3 vViewDir; varying float vLocalY; void main() { float ndotv = clamp(abs(dot(normalize(vNormalV), normalize(vViewDir))), 0.0, 1.0); float fres = pow(1.0 - ndotv, 2.1); vec3 col = mix(uColor, uRim, fres * 0.58); float wristFade = smoothstep(-0.128, -0.055, vLocalY); gl_FragColor = vec4(col, uOpacity * (0.64 + 0.36 * fres) * wristFade); }`,
+  });
+}
+
+function updateHandPose(dt, nowMs) {
+  if (!handState.loaded) return;
+  const smooth = 1.0 - Math.exp(-dt * 18.0);
+  handState.curPos.lerp(handState.targetPos, smooth);
+  handState.pinchAmount += (handState.targetPinch - handState.pinchAmount) * smooth;
+  const idleExpired = !state.webcamActive && !activeRingDrag && !activeClothDrag && (nowMs - handState.lastActiveTime > 1800);
+  const targetOp = (handState.visible && !idleExpired) ? 0.58 : 0.0;
+  handState.curOpacity += (targetOp - handState.curOpacity) * (1.0 - Math.exp(-dt * 10.0));
+
+  const vis = handState.curOpacity > 0.015;
+  handState.pivot.visible = vis;
+  if (!vis) return;
+
+  const sideSign = handState.curPos.x >= 0 ? 1 : -1;
+  handState.pivot.scale.set(handState.scale * (sideSign > 0 ? 1 : -1), handState.scale, handState.scale);
+  // Broad O-pinch silhouette facing straight toward the camera ('ZXY': yaw sideways first, then tilt wrist cleanly in screen plane!)
+  handState.pivot.rotation.set(0.06, sideSign > 0 ? -1.46 : 1.46, sideSign > 0 ? 0.34 : -0.34);
+
+  // Align exact thumb+index pinch midpoint right onto curPos (the ring rim!)
+  const activeTipLocal = handState.openTip.clone().lerp(handState.pinchTip, handState.pinchAmount);
+  const tipOffsetWorld = activeTipLocal.clone().multiply(handState.pivot.scale).applyEuler(handState.pivot.rotation);
+  handState.pivot.position.copy(handState.curPos).sub(tipOffsetWorld);
+
+  // Smooth cross-fade between open & O-pinch seamless one-piece hands
+  const openW = Math.max(0, 1.0 - handState.pinchAmount * 1.35);
+  const pinchW = Math.min(1.0, handState.pinchAmount * 1.35);
+  handState.openMat.uniforms.uOpacity.value = handState.curOpacity * openW;
+  handState.pinchMat.uniforms.uOpacity.value = handState.curOpacity * pinchW;
+  handState.openMesh.visible = openW > 0.04;
+  handState.openPre.visible = openW > 0.25 && openW >= pinchW;
+  handState.pinchMesh.visible = pinchW > 0.04;
+  handState.pinchPre.visible = pinchW >= openW;
+}
+
+function buildBowMesh(scale = 0.82) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0x15161b, roughness: 0.28, metalness: 0.14, clearcoat: 0.25, clearcoatRoughness: 0.35 });
+  const loopGeo = new THREE.TorusGeometry(0.0155, 0.0040, 10, 24);
+  const left = new THREE.Mesh(loopGeo, mat);
+  left.position.set(-0.0145, 0.0025, 0.001); left.rotation.set(0.18, 0.32, 0.34); left.scale.set(1.28, 0.62, 0.72);
+  const right = new THREE.Mesh(loopGeo, mat);
+  right.position.set(0.0145, 0.0025, 0.001); right.rotation.set(0.18, -0.32, -0.34); right.scale.set(1.28, 0.62, 0.72);
+  // Subtle pleated secondary tail stubs under knot
+  const stubGeo = new THREE.BoxGeometry(0.0072, 0.016, 0.0022);
+  const sl = new THREE.Mesh(stubGeo, mat); sl.position.set(-0.006, -0.009, 0.002); sl.rotation.set(0.12, 0.0, 0.32);
+  const sr = new THREE.Mesh(stubGeo, mat); sr.position.set(0.006, -0.009, 0.002); sr.rotation.set(0.12, 0.0, -0.32);
+  // Crisp wrapped satin center knot
+  const knot = new THREE.Mesh(new THREE.BoxGeometry(0.0105, 0.0095, 0.0085), mat);
+  knot.position.set(0, 0.0005, 0.0025);
+  g.add(left, right, sl, sr, knot);
+  g.scale.setScalar(scale);
+  return g;
+}
+
+function buildStrapMesh(startArr, endArr, midZ = 0.028) {
+  const s = new THREE.Vector3(...startArr);
+  const e = new THREE.Vector3(...endArr);
+  const mid = s.clone().lerp(e, 0.5);
+  mid.y += 0.016; mid.z += midZ;
+  const curve = new THREE.QuadraticBezierCurve3(s, mid, e);
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0x15161b, roughness: 0.32, metalness: 0.10 });
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.0036, 6, false), mat);
+  m.castShadow = true;
+  return { mesh: m };
+}
+
+function rebuildRings() {
+  while (ringGroup.children.length > 0) ringGroup.remove(ringGroup.children[0]);
+  ringVisuals = [];
+  if (!activeGarment) return;
+  const byId = new Map();
+  for (const piece of activeGarment.pieces) {
+    for (const f of piece.fasteners) {
+      if (!byId.has(f.id)) byId.set(f.id, { id: f.id, label: f.label || f.id, side: f.side || 'center', primary: null, entries: [] });
+      const entry = byId.get(f.id);
+      entry.entries.push({ piece, f });
+      if (!f.hiddenRing && !entry.primary) entry.primary = f;
+    }
+  }
+  for (const item of byId.values()) {
+    if (!item.primary) continue;
+    const f = item.primary;
+    // Bind directly to real physics-driven soft RibbonTail if available!
+    const ribbon = activeGarment.ribbons.find((r) => r.fastenerId === item.id) || null;
+    const grp = new THREE.Group();
+    const basePos = ribbon ? ribbon.getTipVector() : f.ringBaseVec.clone();
+    grp.position.copy(basePos);
+
+    const outerMat = new THREE.MeshBasicMaterial({ color: 0x161a1f, transparent: true, opacity: 0.92, depthTest: false });
+    const outerMesh = new THREE.Mesh(new THREE.TorusGeometry(0.0282, 0.0014, 10, 36), outerMat);
+    const innerEdgeMesh = new THREE.Mesh(new THREE.TorusGeometry(0.0196, 0.0012, 10, 36), outerMat);
+    const innerMat = new THREE.MeshBasicMaterial({ color: 0xf8c146, transparent: true, opacity: 1.0, depthTest: false });
+    const innerMesh = new THREE.Mesh(new THREE.TorusGeometry(0.0239, 0.0038, 12, 36), innerMat);
+    outerMesh.renderOrder = 42; innerEdgeMesh.renderOrder = 42; innerMesh.renderOrder = 43;
+    const hitMesh = new THREE.Mesh(new THREE.CircleGeometry(0.064, 24), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, side: THREE.DoubleSide }));
+    hitMesh.userData.ringId = item.id;
+    grp.add(outerMesh, innerEdgeMesh, innerMesh, hitMesh);
+    ringGroup.add(grp);
+
+    let bowMesh = null;
+    const bowPiece = item.entries[0]?.piece || null;
+    const bowIdx = (f.bowIdx !== undefined && f.bowIdx !== null) ? f.bowIdx : (f.members?.[0]?.idx ?? -1);
+    if (f.bowAnchor) {
+      bowMesh = buildBowMesh(f.bowScale ?? 0.82);
+      bowMesh.position.set(...f.bowAnchor);
+      bowMesh.lookAt(f.bowAnchor[0] * 1.4, f.bowAnchor[1], f.bowAnchor[2] + 0.6);
+      ringGroup.add(bowMesh);
+    }
+
+    const strapMeshes = [];
+    if (f.strapTarget && f.anchor) {
+      const sObj = buildStrapMesh(f.anchor, f.strapTarget, 0.032);
+      ringGroup.add(sObj.mesh);
+      strapMeshes.push(sObj.mesh);
+    }
+    if (f.strapPairs) {
+      for (const sp of f.strapPairs) {
+        const sObj = buildStrapMesh(sp.from, sp.to, sp.midZ ?? 0.036);
+        ringGroup.add(sObj.mesh);
+        strapMeshes.push(sObj.mesh);
+      }
+    }
+
+    // Only draw fallback straight cordLine if this fastener has NO physical RibbonTail!
+    let cordLine = null;
+    if (!ribbon) {
+      cordLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...f.anchor), basePos.clone()]),
+        new THREE.LineBasicMaterial({ color: 0x1b1e23, transparent: true, opacity: 0.68 }),
+      );
+      ringGroup.add(cordLine);
+    }
+
+    ringVisuals.push({
+      id: item.id, label: item.label, side: item.side, group: grp, outerMat, innerMat, hitMesh,
+      bowMesh, bowPiece, bowIdx, strapMeshes, cordLine, ribbon,
+      anchorBase: new THREE.Vector3(...f.anchor), basePos: basePos.clone(), curPos: basePos.clone(), entries: item.entries,
+      active: f.active !== false, hovered: false, grabbed: false, fade: f.active !== false ? 1.0 : 0.0,
+    });
+  }
+  updateStats();
+}
+
+function attachGarmentRuntime(garmentObj) {
+  while (garmentGroup.children.length > 0) garmentGroup.remove(garmentGroup.children[0]);
+  activeGarment = garmentObj;
+  const fabricSpec = fabricLib[state.fabricId] || fabricLib.black_lace;
+  for (const p of activeGarment.pieces) { p.material.wireframe = state.wireframe; garmentGroup.add(p.mesh); }
+  for (const r of activeGarment.ribbons) { r.material.wireframe = state.wireframe; garmentGroup.add(r.mesh); }
+  const warmParams = { substeps: 8, gravity: -6.0, airDrag: 0.24, stretchCompliance: 0.000018, bendCompliance: 0.0020 * fabricSpec.bendFactor, windX: 0, windY: 0, windZ: 0 };
+  for (let i = 0; i < 8; i++) {
+    for (const p of activeGarment.pieces) p.step(1 / 60, warmParams, collider, null);
+    for (const r of activeGarment.ribbons) r.step(1 / 60, warmParams, collider);
+  }
+  rebuildRings();
+  updateStats();
+  syncUIButtons();
+}
+
+function loadGarment(garmentId, fabricId) {
+  state.garmentId = garmentId; state.fabricId = fabricId;
+  document.getElementById('customFitPanel').classList.add('hidden');
+  if (!collider) return;
+  const preset = GARMENT_PRESETS.find((g) => g.id === garmentId) || GARMENT_PRESETS[0];
+  attachGarmentRuntime(preset.build(collider, fabricLib[fabricId] || fabricLib.black_lace));
+}
+
+async function applyCustomImportFile(file, announce = true) {
+  if (!collider) return;
+  try {
+    const imported = await importCustomGarmentFile(file, collider, fabricLib[state.fabricId] || fabricLib.black_lace, {
+      fitMode: document.getElementById('importFitMode').value,
+      scale: parseFloat(document.getElementById('sldImpScale').value),
+      offsetY: parseFloat(document.getElementById('sldImpY').value),
+      offsetZ: parseFloat(document.getElementById('sldImpZ').value),
+    });
+    lastCustomFile = file; state.garmentId = 'custom_imported';
+    document.getElementById('customFitPanel').classList.remove('hidden');
+    attachGarmentRuntime(imported);
+    if (announce) showToast(t('toastImportOk', { name: file.name, verts: imported.meta.verts, tris: imported.meta.tris }));
+  } catch (err) {
+    showToast(t('toastImportFail', { msg: err.message }), 3600);
+  }
+}
+
+function untieRingById(id) {
+  const rv = ringVisuals.find((r) => r.id === id);
+  if (!rv || !rv.active) return false;
+  rv.active = false; rv.hovered = false; rv.grabbed = false;
+  if (rv.ribbon) { rv.ribbon.pinnedTipTarget = null; rv.ribbon.ringAttached = false; }
+  for (const { piece, f } of rv.entries) piece.releaseFastener(f.id);
+  if (rv.bowMesh) rv.bowMesh.visible = false;
+  if (rv.strapMeshes) rv.strapMeshes.forEach((m) => { m.visible = false; });
+  audio.playUntie(); updateStats();
+  return true;
+}
+
+function removeRingById(id) {
+  if (!activeGarment) return;
+  for (const p of activeGarment.pieces) p.removeFastenerById(id);
+  rebuildRings(); audio.playGrab(); showToast(t('toastPinRemoved'));
+}
+
+function addPinOnGarmentHit(hit) {
+  const id = `custom_${Date.now()}_${customPinCounter}`;
+  const label = t('customPinLabel', { n: customPinCounter++ });
+  const f = hit.piece.addFastenerAt(id, label, hit.point, 0.024);
+  const rib = new RibbonTail({ parentCloth: hit.piece, anchorIdx: f.members[0].idx, fastenerId: id, segments: 8, segLen: 0.017, width: 0.008, color: 0x16171b, initialDir: [f.side === 'right' ? -0.15 : (f.side === 'left' ? 0.15 : 0), -1, 0.08] });
+  activeGarment.ribbons.push(rib); garmentGroup.add(rib.mesh);
+  rebuildRings(); audio.playGrab();
+  showToast(t('toastPinAdded', { label }));
+}
+
+function resetAll() {
+  if (!activeGarment) return;
+  for (const p of activeGarment.pieces) p.reset();
+  for (const r of activeGarment.ribbons) r.reset();
+  for (const rv of ringVisuals) {
+    rv.active = true; rv.hovered = false; rv.grabbed = false; rv.fade = 1.0;
+    const bp = rv.ribbon ? rv.ribbon.getTipVector() : rv.basePos;
+    rv.curPos.copy(bp); rv.group.position.copy(bp);
+    rv.group.visible = true; rv.group.scale.setScalar(1);
+    rv.outerMat.opacity = 0.90; rv.innerMat.opacity = 1.0;
+    if (rv.bowMesh) rv.bowMesh.visible = true;
+    if (rv.strapMeshes) rv.strapMeshes.forEach((m) => { m.visible = true; });
+    if (rv.cordLine) rv.cordLine.visible = true;
+  }
+  audio.playGrab(); updateStats();
+}
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2(99, 99);
+const dragPlane = new THREE.Plane();
+const dragStartWorld = new THREE.Vector3();
+const tmpVec = new THREE.Vector3();
+let activeRingDrag = null, activeClothDrag = null, hoveredRing = null, pointerDownPos = { x: 0, y: 0 }, hintFaded = false;
+
+const tooltip = document.getElementById('ringTooltip');
+const hintBar = document.getElementById('hintBar');
+function fadeHint() { if (!hintFaded) { hintFaded = true; hintBar.classList.add('faded'); } }
+
+function getActiveRingHit(includeAll = false) {
+  const hitMeshes = ringVisuals.filter((r) => includeAll || r.active).map((r) => r.hitMesh);
+  if (!hitMeshes.length) return null;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(hitMeshes, false);
+  return hits.length > 0 ? (ringVisuals.find((r) => r.id === hits[0].object.userData.ringId) || null) : null;
+}
+
+function getClothHit() {
+  if (!activeGarment) return null;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(activeGarment.pieces.map((p) => p.mesh), false);
+  if (!hits.length) return null;
+  const h = hits[0];
+  const piece = activeGarment.pieces.find((p) => p.mesh === h.object);
+  if (!piece) return null;
+  let bestIdx = 0, bestD = Infinity;
+  for (const idx of (h.face ? [h.face.a, h.face.b, h.face.c] : [])) {
+    const d = Math.hypot(piece.pos[idx * 3] - h.point.x, piece.pos[idx * 3 + 1] - h.point.y, piece.pos[idx * 3 + 2] - h.point.z);
+    if (d < bestD) { bestD = d; bestIdx = idx; }
+  }
+  return { piece, point: h.point.clone(), idx: bestIdx };
+}
+
+function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = false) {
+  pointerNDC.set(ndcX, ndcY);
+  handState.visible = true;
+  handState.lastActiveTime = performance.now();
+
+  if (activeRingDrag) {
+    raycaster.setFromCamera(pointerNDC, camera);
+    if (raycaster.ray.intersectPlane(dragPlane, tmpVec)) {
+      const delta = tmpVec.clone().sub(dragStartWorld);
+      const dist = delta.length();
+      const clamped = delta.clone(); if (dist > 0.088) clamped.setLength(0.088);
+      activeRingDrag.rv.curPos.copy(activeRingDrag.startRingPos).add(clamped);
+      if (activeRingDrag.rv.ribbon) activeRingDrag.rv.ribbon.pinnedTipTarget = activeRingDrag.rv.curPos.clone();
+      for (const { f } of activeRingDrag.rv.entries) f.pullVec.copy(clamped).multiplyScalar(0.45);
+      handState.targetPos.copy(activeRingDrag.rv.curPos); handState.targetPinch = 1.0;
+      activeRingDrag.pulledDist = Math.max(activeRingDrag.pulledDist, dist);
+      if (dist > 0.068) {
+        const id = activeRingDrag.rv.id; activeRingDrag = null; controls.enabled = true;
+        untieRingById(id); handState.targetPinch = 0.0;
+      }
+    }
+    return;
+  }
+
+  if (activeClothDrag) {
+    raycaster.setFromCamera(pointerNDC, camera);
+    if (raycaster.ray.intersectPlane(dragPlane, tmpVec)) {
+      activeClothDrag.piece.moveGrabPatch(tmpVec);
+      handState.targetPos.copy(tmpVec); handState.targetPinch = 1.0;
+    }
+    return;
+  }
+
+  if (state.mode === 'untie' || state.mode === 'pin') {
+    const r = getActiveRingHit(state.mode === 'pin');
+    if (r !== hoveredRing) { if (hoveredRing) hoveredRing.hovered = false; hoveredRing = r; if (hoveredRing) audio.playHover(); }
+    if (hoveredRing) hoveredRing.hovered = true;
+    if (hoveredRing && clientX !== null) {
+      renderer.domElement.style.cursor = state.mode === 'pin' ? 'not-allowed' : 'grab';
+      const rimSign = hoveredRing.curPos.x >= 0 ? 1 : -1;
+      handState.targetPos.set(hoveredRing.curPos.x + rimSign * 0.019, hoveredRing.curPos.y - 0.013, hoveredRing.curPos.z + 0.015);
+      handState.targetPinch = 1.0;
+      const fLabel = tFastener(hoveredRing.id, hoveredRing.label);
+      tooltip.textContent = state.mode === 'pin' ? t('tipDelete', { label: fLabel }) : t('tipUntie', { label: fLabel });
+      tooltip.style.left = `${clientX}px`; tooltip.style.top = `${clientY}px`; tooltip.classList.add('show');
+    } else if (hoveredRing && fromWebcam) {
+      const rimSign = hoveredRing.curPos.x >= 0 ? 1 : -1;
+      handState.targetPos.set(hoveredRing.curPos.x + rimSign * 0.019, hoveredRing.curPos.y - 0.013, hoveredRing.curPos.z + 0.015);
+      handState.targetPinch = 1.0;
+    } else {
+      tooltip.classList.remove('show');
+      if (state.mode === 'pin') {
+        const ch = getClothHit(); renderer.domElement.style.cursor = ch ? 'cell' : 'default';
+        if (ch) handState.targetPos.copy(ch.point);
+      } else {
+        renderer.domElement.style.cursor = 'default'; raycaster.setFromCamera(pointerNDC, camera);
+        const p = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(0, 0.94, 0.22));
+        if (raycaster.ray.intersectPlane(p, tmpVec)) handState.targetPos.copy(tmpVec);
+      }
+      handState.targetPinch = 0.0;
+    }
+  } else if (state.mode === 'drag') {
+    tooltip.classList.remove('show');
+    const ch = getClothHit(); renderer.domElement.style.cursor = ch ? 'grab' : 'default';
+    if (ch) { handState.targetPos.copy(ch.point); handState.targetPinch = 0.45; }
+    else handState.targetPinch = 0.0;
+  } else if (state.mode === 'wind') {
+    tooltip.classList.remove('show'); renderer.domElement.style.cursor = 'crosshair'; handState.visible = false;
+  }
+}
+
+function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
+  audio.unlock(); fadeHint();
+  pointerNDC.set(ndcX, ndcY); pointerDownPos = { x: clientX, y: clientY };
+  handState.lastActiveTime = performance.now();
+
+  if (state.mode === 'pin') {
+    const r = getActiveRingHit(true); if (r) { removeRingById(r.id); return true; }
+    const ch = getClothHit(); if (ch) { addPinOnGarmentHit(ch); return true; }
+    return false;
+  }
+  if (state.mode === 'untie') {
+    const r = getActiveRingHit(false);
+    if (r) {
+      controls.enabled = false; r.grabbed = true; audio.playGrab();
+      dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), r.curPos);
+      raycaster.setFromCamera(pointerNDC, camera); raycaster.ray.intersectPlane(dragPlane, dragStartWorld);
+      activeRingDrag = { rv: r, startRingPos: r.curPos.clone(), pulledDist: 0 };
+      if (r.ribbon) r.ribbon.pinnedTipTarget = r.curPos.clone();
+      handState.targetPos.copy(r.curPos); handState.targetPinch = 1.0;
+      renderer.domElement.style.cursor = 'grabbing'; tooltip.classList.remove('show');
+      return true;
+    }
+  }
+  if (state.mode === 'drag') {
+    const ch = getClothHit();
+    if (ch) {
+      controls.enabled = false; audio.playGrab();
+      dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), ch.point);
+      ch.piece.setGrabPatch(ch.idx, ch.point, 0.10);
+      activeClothDrag = { piece: ch.piece };
+      handState.targetPos.copy(ch.point); handState.targetPinch = 1.0;
+      renderer.domElement.style.cursor = 'grabbing';
+      return true;
+    }
+  }
+  return false;
+}
+
+function handleUp(clientX = 0, clientY = 0, fromWebcam = false) {
+  if (activeRingDrag) {
+    const { rv, pulledDist } = activeRingDrag;
+    const movedPx = Math.hypot(clientX - pointerDownPos.x, clientY - pointerDownPos.y);
+    activeRingDrag = null; controls.enabled = true; rv.grabbed = false;
+    if (rv.ribbon) rv.ribbon.pinnedTipTarget = null;
+    renderer.domElement.style.cursor = 'default';
+    if ((!fromWebcam && movedPx < 14) || pulledDist > 0.036 || fromWebcam) untieRingById(rv.id);
+    else { for (const { f } of rv.entries) f.pullVec.set(0, 0, 0); }
+    handState.targetPinch = 0.0; handState.lastActiveTime = performance.now() - 1200;
+  }
+  if (activeClothDrag) {
+    activeClothDrag.piece.clearGrabPatch(); activeClothDrag = null;
+    controls.enabled = true; renderer.domElement.style.cursor = 'default'; handState.targetPinch = 0.0;
+  }
+}
+
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (state.webcamActive) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  handleMoveNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, e.clientX, e.clientY, false);
+});
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button === 2) {
+    const r = renderer.domElement.getBoundingClientRect();
+    pointerNDC.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const hit = getActiveRingHit(true); if (hit) removeRingById(hit.id); return;
+  }
+  if (e.button !== 0) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  handleDownNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, e.clientX, e.clientY);
+});
+window.addEventListener('pointerup', (e) => handleUp(e.clientX, e.clientY, false));
+renderer.domElement.addEventListener('pointerleave', () => { if (!state.webcamActive) handState.visible = false; tooltip.classList.remove('show'); });
+
+const dropOverlay = document.getElementById('dropOverlay');
+window.addEventListener('dragover', (e) => { e.preventDefault(); dropOverlay.classList.add('show'); });
+window.addEventListener('dragleave', (e) => { if (e.relatedTarget === null) dropOverlay.classList.remove('show'); });
+window.addEventListener('drop', (e) => { e.preventDefault(); dropOverlay.classList.remove('show'); const f = e.dataTransfer?.files?.[0]; if (f) applyCustomImportFile(f, true); });
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'r' || e.key === 'R') resetAll();
+  if (e.key === '1') goToCamera('full');
+  if (e.key === '2') goToCamera('waist');
+  if (e.key === '3') goToCamera('upper');
+  if (e.key === '4') goToCamera('top');
+  if (e.key === '5') goToCamera('feet');
+  if (e.key === '6') goToCamera('side');
+});
+
+const camPip = document.getElementById('camPip');
+const btnWebcam = document.getElementById('btnWebcam');
+const tracker = new WebcamHandTracker({
+  videoEl: document.getElementById('camVideo'),
+  canvasEl: document.getElementById('camCanvas'),
+  statusEl: document.getElementById('camStatus'),
+  onUpdate: ({ active, ndcX, ndcY, pinching, justPinched, justReleased }) => {
+    if (!active) { if (justReleased) handleUp(0, 0, true); handState.visible = false; return; }
+    handleMoveNDC(ndcX, ndcY, null, null, true);
+    handState.targetPinch = pinching ? 1.0 : 0.08;
+    if (justPinched) handleDownNDC(ndcX, ndcY, 0, 0);
+    if (justReleased) handleUp(0, 0, true);
+  },
+});
+let webcamStarting = false;
+async function toggleWebcam() {
+  if (state.webcamActive) {
+    tracker.stop(); state.webcamActive = false; camPip.classList.add('hidden');
+    btnWebcam.textContent = t('webcamStart'); btnWebcam.classList.remove('recording'); return;
+  }
+  camPip.classList.remove('hidden'); webcamStarting = true; btnWebcam.textContent = t('webcamStarting');
+  try {
+    await tracker.start(); state.webcamActive = true; webcamStarting = false;
+    btnWebcam.textContent = t('webcamStop'); btnWebcam.classList.add('recording');
+    showToast(t('toastWebcamOn'));
+  } catch (err) {
+    webcamStarting = false;
+    camPip.classList.add('hidden'); btnWebcam.textContent = t('webcamStart');
+    showToast(t('toastWebcamFail', { msg: err.message }), 4200);
+  }
+}
+btnWebcam.addEventListener('click', toggleWebcam);
+document.getElementById('camClose').addEventListener('click', () => { if (state.webcamActive) toggleWebcam(); else camPip.classList.add('hidden'); });
+
+const garmentButtonsEl = document.getElementById('garmentButtons');
+for (const g of GARMENT_PRESETS) {
+  const b = document.createElement('button'); b.className = 'btn'; b.dataset.garment = g.id; b.textContent = tGarment(g.id);
+  b.addEventListener('click', () => loadGarment(g.id, state.fabricId));
+  garmentButtonsEl.appendChild(b);
+}
+const fabricButtonsEl = document.getElementById('fabricButtons');
+for (const [id, spec] of Object.entries(fabricLib)) {
+  const c = document.createElement('button'); c.className = 'chip'; c.dataset.fabric = id; c.textContent = tFabric(id, spec.label);
+  c.addEventListener('click', () => {
+    state.fabricId = id;
+    if (activeGarment) for (const p of activeGarment.pieces) { p.material = spec.makeMaterial(); p.material.wireframe = state.wireframe; p.mesh.material = p.material; }
+    syncUIButtons();
+  });
+  fabricButtonsEl.appendChild(c);
+}
+
+function refreshGarmentButtonLabels() {
+  document.querySelectorAll('#garmentButtons .btn').forEach((b) => { b.textContent = tGarment(b.dataset.garment); });
+}
+
+function applyLanguage(code) {
+  const lang = setLang(code);
+  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+  document.title = t('pageTitle');
+  document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('#langButtons .lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
+  refreshGarmentButtonLabels();
+  document.querySelectorAll('#fabricButtons .chip').forEach((c) => { c.textContent = tFabric(c.dataset.fabric); });
+  const collapsed = panel.classList.contains('collapsed');
+  panelToggle.textContent = collapsed ? t('panelOpen') : t('panelClose');
+  document.getElementById('btnAudio').textContent = state.audioEnabled ? t('audioOn') : t('audioOff');
+  btnWebcam.textContent = state.webcamActive ? t('webcamStop') : (webcamStarting ? t('webcamStarting') : t('webcamStart'));
+  if (hoveredRing && tooltip.classList.contains('show')) {
+    const fLabel = tFastener(hoveredRing.id, hoveredRing.label);
+    tooltip.textContent = state.mode === 'pin' ? t('tipDelete', { label: fLabel }) : t('tipUntie', { label: fLabel });
+  }
+}
+
+document.querySelectorAll('#langButtons .lang-btn').forEach((b) => b.addEventListener('click', () => applyLanguage(b.dataset.lang)));
+
+function syncUIButtons() {
+  document.querySelectorAll('#garmentButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.garment === state.garmentId));
+  document.querySelectorAll('#fabricButtons .chip').forEach((c) => c.classList.toggle('active', c.dataset.fabric === state.fabricId));
+  document.querySelectorAll('#modeButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
+  document.getElementById('pinTools').classList.toggle('hidden', state.mode !== 'pin');
+}
+
+document.querySelectorAll('#modeButtons .btn').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; syncUIButtons(); }));
+document.querySelectorAll('#cameraButtons .btn').forEach((b) => b.addEventListener('click', () => goToCamera(b.dataset.cam)));
+document.getElementById('btnReset').addEventListener('click', () => { audio.unlock(); resetAll(); });
+document.getElementById('btnUntieNext').addEventListener('click', () => { audio.unlock(); const n = ringVisuals.find((r) => r.active); if (n) untieRingById(n.id); });
+document.getElementById('btnUntieLeft').addEventListener('click', () => { audio.unlock(); const r = ringVisuals.find((i) => i.active && i.side === 'right'); if (r) untieRingById(r.id); });
+document.getElementById('btnUntieRight').addEventListener('click', () => { audio.unlock(); const r = ringVisuals.find((i) => i.active && i.side === 'left'); if (r) untieRingById(r.id); });
+document.getElementById('btnClearPins').addEventListener('click', () => { if (!activeGarment) return; activeGarment.pieces.forEach((p) => p.clearAllFasteners()); rebuildRings(); showToast(t('toastPinsCleared')); });
+document.getElementById('btnSavePins').addEventListener('click', () => {
+  if (!activeGarment) return;
+  const layout = ringVisuals.map((r) => ({ id: r.id, label: r.label, anchor: r.anchorBase.toArray() }));
+  localStorage.setItem(`clothlab_pins_female_${state.garmentId}`, JSON.stringify(layout));
+  showToast(t('toastPinsSaved', { count: layout.length }));
+});
+
+const importInput = document.getElementById('importFileInput');
+document.getElementById('btnImportGarment').addEventListener('click', () => importInput.click());
+importInput.addEventListener('change', (e) => { const f = e.target.files?.[0]; if (f) applyCustomImportFile(f, true); importInput.value = ''; });
+document.getElementById('importFitMode').addEventListener('change', () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
+
+const bindSlider = (id, labelId, fmt, setter, onFire = null) => {
+  const s = document.getElementById(id), l = document.getElementById(labelId);
+  const apply = (fire) => { const v = parseFloat(s.value); l.textContent = fmt(v); setter(v); if (fire && onFire) onFire(v); };
+  s.addEventListener('input', () => apply(true));
+  apply(false);
+};
+bindSlider('sldGravity', 'valGravity', (v) => `${v.toFixed(1)} m/s²`, (v) => { state.gravity = v; });
+bindSlider('sldStiffness', 'valStiffness', (v) => v.toFixed(2), (v) => { state.stiffness = v; });
+bindSlider('sldWind', 'valWind', (v) => v.toFixed(1), (v) => { state.wind = v; });
+bindSlider('sldSpeed', 'valSpeed', (v) => `${v.toFixed(1)}x`, (v) => { state.speed = v; });
+bindSlider('sldImpScale', 'valImpScale', (v) => v.toFixed(2), () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
+bindSlider('sldImpY', 'valImpY', (v) => `${v.toFixed(2)}m`, () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
+bindSlider('sldImpZ', 'valImpZ', (v) => `${v.toFixed(2)}m`, () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
+
+document.getElementById('btnColliders').addEventListener('click', (e) => { state.showColliders = !state.showColliders; if (colliderDebugGroup) colliderDebugGroup.visible = state.showColliders; e.currentTarget.classList.toggle('active', state.showColliders); });
+document.getElementById('btnWire').addEventListener('click', (e) => {
+  state.wireframe = !state.wireframe;
+  if (activeGarment) { activeGarment.pieces.forEach((p) => { p.material.wireframe = state.wireframe; }); activeGarment.ribbons.forEach((r) => { r.material.wireframe = state.wireframe; }); }
+  e.currentTarget.classList.toggle('active', state.wireframe);
+});
+document.getElementById('btnAudio').addEventListener('click', (e) => {
+  audio.unlock(); state.audioEnabled = !state.audioEnabled; audio.setEnabled(state.audioEnabled);
+  e.currentTarget.textContent = state.audioEnabled ? t('audioOn') : t('audioOff'); e.currentTarget.classList.toggle('active', state.audioEnabled);
+});
+const panel = document.getElementById('controlPanel');
+const panelToggle = document.getElementById('panelToggle');
+panelToggle.addEventListener('click', () => { const c = panel.classList.toggle('collapsed'); panelToggle.textContent = c ? t('panelOpen') : t('panelClose'); });
+applyLanguage(getLang());
+
+function updateStats() {
+  let verts = 0, cons = 0;
+  if (activeGarment) {
+    for (const p of activeGarment.pieces) { verts += p.count; cons += p.distCount + p.bendCount; }
+    for (const r of activeGarment.ribbons) { verts += r.count; cons += r.segments; }
+  }
+  const activePins = ringVisuals.filter((r) => r.active).length;
+  document.getElementById('statVerts').textContent = verts;
+  document.getElementById('statCons').textContent = cons;
+  document.getElementById('statPins').textContent = `${activePins}/${ringVisuals.length}`;
+}
+
+async function init() {
+  try {
+    const v = '?v=12';
+    const [meta, openGltf, pinchGltf] = await Promise.all([
+      fetch(`./assets/ghost_hand_meta.json${v}`, { cache: 'no-store' }).then((r) => r.json()),
+      loader.loadAsync(`./assets/ghost_hand_open.glb${v}`),
+      loader.loadAsync(`./assets/ghost_hand_pinch.glb${v}`),
+    ]);
+    handState.openTip.set(...meta.openTip);
+    handState.pinchTip.set(...meta.pinchTip);
+    const depthPreMat = new THREE.ShaderMaterial({
+      transparent: true, colorWrite: false, depthWrite: true, depthTest: false, side: THREE.FrontSide,
+      vertexShader: `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `void main() {}`,
+    });
+    const attachPose = (gltfScene, mat) => {
+      let mesh = null;
+      gltfScene.traverse((o) => { if (o.isMesh && !mesh) mesh = o; });
+      mesh.material = mat; mesh.renderOrder = 41;
+      const pre = new THREE.Mesh(mesh.geometry, depthPreMat);
+      pre.renderOrder = 40;
+      const grp = new THREE.Group();
+      grp.add(pre, mesh);
+      handState.pivot.add(grp);
+      return { mesh, pre };
+    };
+    handState.openMat = createGhostMaterial();
+    handState.pinchMat = createGhostMaterial();
+    const op = attachPose(openGltf.scene, handState.openMat);
+    const pi = attachPose(pinchGltf.scene, handState.pinchMat);
+    handState.openMesh = op.mesh; handState.openPre = op.pre;
+    handState.pinchMesh = pi.mesh; handState.pinchPre = pi.pre;
+    handState.pivot.visible = false;
+    handState.loaded = true;
+
+    await loadFemaleMannequin();
+    document.getElementById('loadingOverlay').classList.add('hidden');
+  } catch (err) {
+    console.error(err);
+    document.getElementById('loadingOverlay').innerHTML = `<div style="color:#ff9b9b;font-size:13px;">${t('loadFail', { msg: err.message })}</div>`;
+  }
+}
+
+let lastTime = performance.now(), fpsFrames = 0, fpsAccum = 0, simTime = 0;
+const simHits = { count: 0, speed: 0 };
+function animate(now) {
+  requestAnimationFrame(animate);
+  const rawDt = Math.min(0.033, Math.max(0.001, (now - lastTime) * 0.001));
+  lastTime = now;
+  const simDt = rawDt * state.speed;
+  simTime += simDt;
+
+  if (state.webcamActive) tracker.tick(now);
+  if (camLerp) {
+    camLerp.t = Math.min(1, camLerp.t + rawDt * 2.2);
+    const k = 1 - Math.pow(1 - camLerp.t, 3);
+    camera.position.lerpVectors(camLerp.startPos, camLerp.endPos, k);
+    controls.target.lerpVectors(camLerp.startTgt, camLerp.endTgt, k);
+    if (camLerp.t >= 1) camLerp = null;
+  }
+  controls.update();
+
+  let wx = 0, wy = 0, wz = 0;
+  if (state.wind > 0.01) { wx = Math.sin(simTime * 1.4) * state.wind * 1.2 + state.wind * 0.8; wy = Math.cos(simTime * 2.1) * state.wind * 0.25; wz = Math.cos(simTime * 1.1) * state.wind * 0.7; }
+  if (state.mode === 'wind' && pointerNDC.x >= -1 && pointerNDC.x <= 1) { wx += pointerNDC.x * 5.2; wz += 2.6; }
+
+  simHits.count = 0; simHits.speed = 0;
+  if (activeGarment && collider) {
+    const fab = fabricLib[state.fabricId] || fabricLib.black_lace;
+    const bendComp = (0.016 * Math.pow(1.0 - Math.min(0.96, state.stiffness * 0.92), 2.1)) * fab.bendFactor;
+    const params = { substeps: 10, gravity: state.gravity, airDrag: 0.11, stretchCompliance: 0.000018, bendCompliance: Math.max(0.00015, bendComp), windX: wx, windY: wy, windZ: wz };
+    for (const p of activeGarment.pieces) p.step(simDt, params, collider, simHits);
+    for (const r of activeGarment.ribbons) r.step(simDt, params, collider);
+    audio.updateRustle(simHits.count, simHits.count > 0 ? simHits.speed / simHits.count : 0);
+  }
+
+  // Every active ring literally tracks the live swinging tip of its soft RibbonTail!
+  const pulse = 1.0 + Math.sin(simTime * 4.2) * 0.035;
+  for (const rv of ringVisuals) {
+    if (!rv.active) {
+      rv.fade = Math.max(0, rv.fade - rawDt * 4.5);
+      rv.outerMat.opacity = 0.90 * rv.fade; rv.innerMat.opacity = 1.0 * rv.fade;
+      rv.group.scale.setScalar(0.85 + 0.35 * (1 - rv.fade));
+      if (rv.fade <= 0.01) { rv.group.visible = false; if (rv.cordLine) rv.cordLine.visible = false; }
+      continue;
+    }
+    if (rv.ribbon && !rv.grabbed) {
+      rv.ribbon.getTipVector(rv.curPos);
+    }
+    rv.group.position.copy(rv.curPos); rv.group.lookAt(camera.position);
+    rv.group.scale.setScalar(rv.grabbed ? 1.24 : rv.hovered ? 1.18 : pulse);
+    rv.innerMat.color.setHex(state.mode === 'pin' && rv.hovered ? 0xff6b78 : (rv.grabbed || rv.hovered ? 0x62f5c8 : 0xf8c146));
+    if (rv.bowMesh && rv.bowPiece && rv.bowIdx >= 0) {
+      const bi3 = rv.bowIdx * 3;
+      const bx = rv.bowPiece.pos[bi3], by = rv.bowPiece.pos[bi3 + 1], bz = rv.bowPiece.pos[bi3 + 2];
+      rv.bowMesh.position.set(bx, by + 0.004, bz + 0.006);
+      rv.bowMesh.lookAt(bx * 1.45, by, bz + 0.65);
+    }
+    if (rv.cordLine) {
+      const attr = rv.cordLine.geometry.getAttribute('position');
+      attr.setXYZ(0, rv.anchorBase.x, rv.anchorBase.y, rv.anchorBase.z);
+      attr.setXYZ(1, rv.curPos.x, rv.curPos.y, rv.curPos.z);
+      attr.needsUpdate = true;
+    }
+  }
+
+  updateHandPose(rawDt, now);
+  renderer.render(scene, camera);
+
+  fpsFrames++; fpsAccum += rawDt;
+  if (fpsAccum >= 0.4) { document.getElementById('statFps').textContent = Math.round(fpsFrames / fpsAccum); fpsFrames = 0; fpsAccum = 0; }
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+init();
+requestAnimationFrame(animate);
