@@ -64,9 +64,10 @@
         <button class="btn" data-cam="face" data-i18n="camFace">脸部</button>
         <button class="btn" data-cam="upper" data-i18n="camUpper">上身</button>
         <button class="btn" data-cam="waist" data-i18n="camWaist">腰臀</button>
+        <button class="btn" data-cam="back" data-i18n="camBack">背面</button>
         <button class="btn" data-cam="top" data-i18n="camTop">俯视</button>
         <button class="btn" data-cam="feet" data-i18n="camFeet">脚趾特写</button>
-        <button class="btn" data-cam="side" data-i18n="camSide" style="grid-column: span 3;">侧面</button>
+        <button class="btn" data-cam="side" data-i18n="camSide" style="grid-column: span 2;">侧面</button>
       </div>
     </div>
 
@@ -96,6 +97,7 @@
         <button class="btn" id="btnUntieNext" data-i18n="btnUntieNext">解下一扣</button>
         <button class="btn" id="btnUntieLeft" data-i18n="btnUntieLeft">解开左侧</button>
         <button class="btn" id="btnUntieRight" data-i18n="btnUntieRight">解开右侧</button>
+        <button class="btn" id="btnPatHip" style="grid-column: span 2; border-color: rgba(248, 193, 70, 0.48); color: #ffe6aa;" data-i18n="btnPatHip">轻拍臀部</button>
       </div>
     </div>
 
@@ -150,6 +152,10 @@
       <div class="slider-row">
         <div class="slider-head"><span data-i18n="physSpeed">播放速度</span><span id="valSpeed">1.0x</span></div>
         <input type="range" id="sldSpeed" min="0.2" max="1.2" step="0.1" value="1.0" />
+      </div>
+      <div class="slider-row">
+        <div class="slider-head"><span data-i18n="physJiggle">Q 弹强度</span><span id="valJiggle">1.0</span></div>
+        <input type="range" id="sldJiggle" min="0.0" max="1.8" step="0.1" value="1.0" />
       </div>
     </div>
 
@@ -329,7 +335,7 @@
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 可拖入 .OBJ/.GLB 衣服或 .VRM 美型角色/头部 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=26"></script>
+  <script type="module" src="./src/main.js?v=28"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

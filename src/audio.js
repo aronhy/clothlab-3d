@@ -120,6 +120,42 @@ export class ClothAudio {
     nSrc.start(t);
   }
 
+  playPat(strength = 1.0) {
+    if (!this.enabled || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const amp = Math.min(1.0, Math.max(0.25, strength));
+    // Warm soft low-mid bounce thump
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(165, t);
+    osc.frequency.exponentialRampToValueAtTime(62, t + 0.11);
+    g.gain.setValueAtTime(0.18 * amp, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+    osc.connect(g); g.connect(this.ctx.destination);
+    osc.start(t); osc.stop(t + 0.14);
+
+    // Crisp short filtered palm pat transient
+    const nLen = Math.floor(this.ctx.sampleRate * 0.065);
+    const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+    const d = nBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) {
+      const env = Math.pow(1 - i / nLen, 2.2);
+      d[i] = (Math.random() * 2 - 1) * env;
+    }
+    const nSrc = this.ctx.createBufferSource();
+    nSrc.buffer = nBuf;
+    const flt = this.ctx.createBiquadFilter();
+    flt.type = 'bandpass';
+    flt.frequency.setValueAtTime(920, t);
+    flt.Q.value = 1.1;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.16 * amp, t);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.065);
+    nSrc.connect(flt); flt.connect(ng); ng.connect(this.ctx.destination);
+    nSrc.start(t);
+  }
+
   updateRustle(hitCount, avgSpeed) {
     if (!this.enabled || !this.rustleGain || !this.ctx) return;
     const intensity = Math.min(1.0, (hitCount * 0.006 + avgSpeed * 8.0) * (avgSpeed > 0.0003 ? 1 : 0));

@@ -474,13 +474,18 @@ def build_hair_waves():
 
 def build_hair_bun():
     clear_scene()
-    parts = [make_smooth_dome_obj("BunDome", (1.04, 1.06, 1.10), (0.0, 0.006, 1.723), cut_front_z=1.736, cut_back_z=1.610)]
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=20, radius=0.056, location=(0.0, 0.082, 1.816))
+    parts = [make_smooth_dome_obj("BunDome", (1.05, 1.09, 1.12), (0.0, 0.012, 1.720), cut_front_z=1.736, cut_back_z=1.608)]
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=20, radius=0.058, location=(0.0, 0.082, 1.812))
     bun = bpy.context.active_object
-    bun.scale = (1.12, 0.96, 0.92)
+    bun.scale = (1.14, 1.00, 0.94)
     parts.append(bun)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.044, minor_radius=0.016, location=(0.0, 0.080, 1.796), rotation=(math.radians(32), 0, 0))
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.045, minor_radius=0.018, location=(0.0, 0.084, 1.790), rotation=(math.radians(32), 0, 0))
     parts.append(bpy.context.active_object)
+    # Extra back-crown filler sphere directly below the bun so zero scalp peeks from rear view!
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=0.072, location=(0.0, 0.036, 1.748))
+    filler = bpy.context.active_object
+    filler.scale = (1.06, 1.02, 0.92)
+    parts.append(filler)
     for side in (-1, 1):
         pts, ws, ts = [], [], []
         for i in range(12):
@@ -557,7 +562,31 @@ def render_preview_sheet(head_glb, hair_glbs, meta):
 
 
 if __name__ == "__main__":
-    head_glb, meta = build_sculpted_head_glb()
-    if "--head-only" not in os.sys.argv:
-        hairs = [build_hair_bob(), build_hair_ponytail(), build_hair_waves(), build_hair_bun()]
-        render_preview_sheet(head_glb, hairs, meta)
+    if "--bun-only" in os.sys.argv:
+        bun_glb = build_hair_bun()
+        clear_scene()
+        bpy.ops.import_scene.gltf(filepath=os.path.join(OUT_DIR, "face_sculpt.glb"))
+        bpy.ops.import_scene.gltf(filepath=bun_glb)
+        bpy.ops.object.light_add(type="AREA", location=(0.4, 0.9, 2.0))
+        l1 = bpy.context.active_object; l1.data.energy = 80; l1.data.size = 0.85
+        bpy.ops.object.light_add(type="AREA", location=(-0.5, 0.6, 1.6))
+        l2 = bpy.context.active_object; l2.data.energy = 38; l2.data.size = 0.8
+        bpy.ops.object.camera_add(location=(0.12, 0.56, 1.76))
+        cam = bpy.context.active_object
+        cam.rotation_euler = (Vector((0.0, 0.0, 1.71)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+        cam.data.lens = 52
+        bpy.context.scene.camera = cam
+        world = bpy.data.worlds.new("W"); world.use_nodes = True
+        world.node_tree.nodes.get("Background").inputs["Color"].default_value = (0.28, 0.34, 0.38, 1.0)
+        bpy.context.scene.world = world
+        scene = bpy.context.scene
+        engines = [e.identifier for e in scene.bl_rna.properties["render"].fixed_type.properties["engine"].enum_items]
+        scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in engines else "BLENDER_EEVEE"
+        scene.render.resolution_x = 420; scene.render.resolution_y = 420
+        scene.render.filepath = os.path.join(PREVIEW_DIR, "av_hair_bun_back.png")
+        bpy.ops.render.render(write_still=True)
+    else:
+        head_glb, meta = build_sculpted_head_glb()
+        if "--head-only" not in os.sys.argv:
+            hairs = [build_hair_bob(), build_hair_ponytail(), build_hair_waves(), build_hair_bun()]
+            render_preview_sheet(head_glb, hairs, meta)

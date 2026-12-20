@@ -6,17 +6,17 @@ import { createFabricLibrary } from './textures.js?v=14';
 import { GARMENT_PRESETS } from './garments.js?v=15';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
-import { ClothAudio } from './audio.js';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=26';
+import { ClothAudio } from './audio.js?v=28';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=28';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
-  createBodyUniforms, attachBodyDeformShader, updateBodyUniforms,
+  evalBodyDeformCPU, createBodyUniforms, attachBodyDeformShader, updateBodyUniforms,
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=26';
-import { VrmAvatarController } from './vrm-avatar.js?v=26';
+} from './character-creator.js?v=28';
+import { VrmAvatarController } from './vrm-avatar.js?v=28';
 
 const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -119,6 +119,7 @@ const CAMERA_PRESETS = {
   face:  { pos: new THREE.Vector3(0.0, 1.71, 0.56), target: new THREE.Vector3(0.0, 1.69, 0.01) },
   waist: { pos: new THREE.Vector3(0.0, 0.98, 1.26), target: new THREE.Vector3(0.0, 0.88, 0.0) },
   upper: { pos: new THREE.Vector3(0.0, 1.48, 1.56), target: new THREE.Vector3(0.0, 1.38, 0.0) },
+  back:  { pos: new THREE.Vector3(0.0, 1.08, -2.42), target: new THREE.Vector3(0.0, 0.96, 0.0) },
   top:   { pos: new THREE.Vector3(0.18, 1.72, 0.92), target: new THREE.Vector3(0.0, 0.06, 0.02) },
   feet:  { pos: new THREE.Vector3(0.06, 0.28, 0.56), target: new THREE.Vector3(0.0, 0.03, -0.04) },
   side:  { pos: new THREE.Vector3(2.55, 1.06, 0.52), target: new THREE.Vector3(0.0, 0.94, 0.0) },
@@ -152,7 +153,7 @@ function goToCamera(key) {
 
 const state = {
   mode: 'untie', garmentId: 'lace_ensemble', fabricId: 'black_lace',
-  gravity: -9.8, stiffness: 0.35, wind: 0.0, speed: 1.0,
+  gravity: -9.8, stiffness: 0.35, wind: 0.0, speed: 1.0, jiggle: 1.0,
   showColliders: false, wireframe: false, audioEnabled: true, webcamActive: false,
 };
 
@@ -278,7 +279,7 @@ async function setHairstyle(styleId) {
     bob: './assets/hair_bob.glb?v=22',
     ponytail: './assets/hair_ponytail.glb?v=22',
     waves: './assets/hair_waves.glb?v=22',
-    bun: './assets/hair_bun.glb?v=22',
+    bun: './assets/hair_bun.glb?v=27',
   };
   const url = urlMap[styleId];
   if (!url) return;
@@ -333,6 +334,7 @@ function applyAvatarBody(rebuildCloth = false) {
   }
   if (baseColliderData && collider) {
     applyAvatarToCollider(baseColliderData, avatar, collider);
+    updateHipHitZones();
     if (colliderDebugGroup) {
       scene.remove(colliderDebugGroup);
       colliderDebugGroup = collider.buildDebugGroup();
@@ -742,8 +744,124 @@ const tooltip = document.getElementById('ringTooltip');
 const hintBar = document.getElementById('hintBar');
 function fadeHint() { if (!hintFaded) { hintFaded = true; hintBar.classList.add('faded'); } }
 
+// ---------- Soft-Body Elastic Glute Jiggle Springs & Tap Hit Zones ----------
+const hipHitGroup = new THREE.Group();
+scene.add(hipHitGroup);
+const hipHitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.0, depthWrite: false, side: THREE.FrontSide });
+const hipHitGeo = new THREE.SphereGeometry(0.105, 12, 10);
+const hipHitL = new THREE.Mesh(hipHitGeo, hipHitMat); hipHitL.userData.hipSide = 'L';
+const hipHitR = new THREE.Mesh(hipHitGeo, hipHitMat); hipHitR.userData.hipSide = 'R';
+hipHitGroup.add(hipHitL, hipHitR);
+
+const jiggleSim = {
+  L: { pos: new THREE.Vector3(), vel: new THREE.Vector3() },
+  R: { pos: new THREE.Vector3(), vel: new THREE.Vector3() },
+  patFlashTimer: 0,
+  vrmReactTimer: 0,
+  vrmPrevExpr: 'neutral',
+  altSide: 'L',
+};
+
+function updateHipHitZones() {
+  const cL = evalBodyDeformCPU(0.088, 0.935, -0.095, avatar);
+  const cR = evalBodyDeformCPU(-0.088, 0.935, -0.095, avatar);
+  const scale = avatar.height * (0.92 + 0.14 * avatar.hips);
+  hipHitL.position.set(cL.x, cL.y, cL.z);
+  hipHitR.position.set(cR.x, cR.y, cR.z);
+  hipHitL.scale.setScalar(scale);
+  hipHitR.scale.setScalar(scale);
+}
+
+function getHipHit() {
+  if (avatar.headMode === 'vrm_full') return null;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects([hipHitL, hipHitR], false);
+  if (!hits.length) return null;
+  if (hits[0].point.z > -0.01 && camera.position.z > 0.1) return null;
+  return { side: hits[0].object.userData.hipSide, point: hits[0].point.clone() };
+}
+
+function triggerHipPat(side = null, hitPoint = null) {
+  if (avatar.headMode === 'vrm_full') return;
+  const s = side || jiggleSim.altSide;
+  jiggleSim.altSide = s === 'L' ? 'R' : 'L';
+  const amp = Math.max(0.1, state.jiggle);
+  const primary = s === 'L' ? jiggleSim.L : jiggleSim.R;
+  const other = s === 'L' ? jiggleSim.R : jiggleSim.L;
+  const sSign = s === 'L' ? 1 : -1;
+
+  // Crisp inward press then juicy underdamped rebound + sympathetic counter-wave!
+  primary.pos.z += 0.016 * amp;
+  primary.vel.x += sSign * 0.40 * amp;
+  primary.vel.y += 0.42 * amp;
+  primary.vel.z -= 1.48 * amp;
+
+  other.vel.x -= sSign * 0.20 * amp;
+  other.vel.y += 0.20 * amp;
+  other.vel.z -= 0.56 * amp;
+
+  // Ripple nearby cloth vertices if wearing a skirt/dress/sarong
+  const imp = hitPoint || (s === 'L' ? hipHitL.position : hipHitR.position);
+  if (activeGarment) {
+    for (const p of activeGarment.pieces) {
+      for (let i = 0; i < p.count; i++) {
+        const i3 = i * 3;
+        const dx = p.pos[i3] - imp.x;
+        const dy = p.pos[i3 + 1] - imp.y;
+        const dz = p.pos[i3 + 2] - imp.z;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < 0.036) {
+          const w = (1.0 - Math.sqrt(d2) / 0.19) * 0.0085 * amp;
+          p.prevPos[i3] -= sSign * w * 0.35;
+          p.prevPos[i3 + 1] -= w * 0.25;
+          p.prevPos[i3 + 2] += w;
+        }
+      }
+    }
+  }
+
+  handState.targetPos.set(imp.x, imp.y, imp.z - 0.015);
+  handState.targetPinch = 0.0;
+  handState.visible = true;
+  handState.lastActiveTime = performance.now() - 1250;
+  jiggleSim.patFlashTimer = 0.22;
+
+  audio.unlock();
+  audio.playPat(amp * 0.85);
+
+  if (avatar.headMode === 'vrm_head' && vrmCtrl?.vrm) {
+    if (jiggleSim.vrmReactTimer <= 0) jiggleSim.vrmPrevExpr = vrmCtrl.expression;
+    vrmCtrl.setExpression('surprised');
+    jiggleSim.vrmReactTimer = 0.75;
+  }
+}
+
+function stepGluteJiggle(dt) {
+  const k = 132.0;
+  const c = 5.4;
+  for (const side of ['L', 'R']) {
+    const j = jiggleSim[side];
+    const ax = -k * j.pos.x - c * j.vel.x;
+    const ay = -k * j.pos.y - c * j.vel.y;
+    const az = -k * j.pos.z - c * j.vel.z;
+    j.vel.x += ax * dt; j.vel.y += ay * dt; j.vel.z += az * dt;
+    j.pos.x += j.vel.x * dt; j.pos.y += j.vel.y * dt; j.pos.z += j.vel.z * dt;
+    j.pos.clampLength(0, 0.068);
+  }
+  bodyUniforms.uGluteJiggleL.value.copy(jiggleSim.L.pos);
+  bodyUniforms.uGluteJiggleR.value.copy(jiggleSim.R.pos);
+  if (jiggleSim.patFlashTimer > 0) jiggleSim.patFlashTimer -= dt;
+  if (jiggleSim.vrmReactTimer > 0) {
+    jiggleSim.vrmReactTimer -= dt;
+    if (jiggleSim.vrmReactTimer <= 0 && avatar.headMode === 'vrm_head' && vrmCtrl?.vrm) {
+      vrmCtrl.setExpression(jiggleSim.vrmPrevExpr || 'neutral');
+    }
+  }
+}
+
 function getActiveRingHit(includeAll = false) {
-  const hitMeshes = ringVisuals.filter((r) => includeAll || r.active).map((r) => r.hitMesh);
+  const viewingBack = camera.position.z < -0.25;
+  const hitMeshes = ringVisuals.filter((r) => (includeAll || r.active) && !(viewingBack && r.anchorBase.z > 0.04)).map((r) => r.hitMesh);
   if (!hitMeshes.length) return null;
   raycaster.setFromCamera(pointerNDC, camera);
   const hits = raycaster.intersectObjects(hitMeshes, false);
@@ -822,9 +940,17 @@ function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = 
         const ch = getClothHit(); renderer.domElement.style.cursor = ch ? 'cell' : 'default';
         if (ch) handState.targetPos.copy(ch.point);
       } else {
-        renderer.domElement.style.cursor = 'default'; raycaster.setFromCamera(pointerNDC, camera);
-        const p = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(0, 0.94, 0.22));
-        if (raycaster.ray.intersectPlane(p, tmpVec)) handState.targetPos.copy(tmpVec);
+        const hh = getHipHit();
+        if (hh && clientX !== null) {
+          renderer.domElement.style.cursor = 'pointer';
+          handState.targetPos.set(hh.point.x, hh.point.y, hh.point.z - 0.02);
+          tooltip.textContent = t('tipPat');
+          tooltip.style.left = `${clientX}px`; tooltip.style.top = `${clientY}px`; tooltip.classList.add('show');
+        } else {
+          renderer.domElement.style.cursor = 'default'; raycaster.setFromCamera(pointerNDC, camera);
+          const p = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(0, 0.94, 0.22));
+          if (raycaster.ray.intersectPlane(p, tmpVec)) handState.targetPos.copy(tmpVec);
+        }
       }
       handState.targetPinch = 0.0;
     }
@@ -860,6 +986,11 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
       renderer.domElement.style.cursor = 'grabbing'; tooltip.classList.remove('show');
       return true;
     }
+    const hh = getHipHit();
+    if (hh) {
+      triggerHipPat(hh.side, hh.point);
+      return true;
+    }
   }
   if (state.mode === 'drag') {
     const ch = getClothHit();
@@ -870,6 +1001,11 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
       activeClothDrag = { piece: ch.piece };
       handState.targetPos.copy(ch.point); handState.targetPinch = 1.0;
       renderer.domElement.style.cursor = 'grabbing';
+      return true;
+    }
+    const hh = getHipHit();
+    if (hh) {
+      triggerHipPat(hh.side, hh.point);
       return true;
     }
   }
@@ -1022,6 +1158,12 @@ document.getElementById('btnReset').addEventListener('click', () => { audio.unlo
 document.getElementById('btnUntieNext').addEventListener('click', () => { audio.unlock(); const n = ringVisuals.find((r) => r.active); if (n) untieRingById(n.id); });
 document.getElementById('btnUntieLeft').addEventListener('click', () => { audio.unlock(); const r = ringVisuals.find((i) => i.active && i.side === 'right'); if (r) untieRingById(r.id); });
 document.getElementById('btnUntieRight').addEventListener('click', () => { audio.unlock(); const r = ringVisuals.find((i) => i.active && i.side === 'left'); if (r) untieRingById(r.id); });
+document.getElementById('btnPatHip').addEventListener('click', () => {
+  audio.unlock();
+  if (camera.position.z > 0.25 && avatar.headMode !== 'vrm_full') goToCamera('back');
+  triggerHipPat(null, null);
+  showToast(t('toastPat'), 1800);
+});
 document.getElementById('btnClearPins').addEventListener('click', () => { if (!activeGarment) return; activeGarment.pieces.forEach((p) => p.clearAllFasteners()); rebuildRings(); showToast(t('toastPinsCleared')); });
 document.getElementById('btnSavePins').addEventListener('click', () => {
   if (!activeGarment) return;
@@ -1045,6 +1187,7 @@ bindSlider('sldGravity', 'valGravity', (v) => `${v.toFixed(1)} m/s²`, (v) => { 
 bindSlider('sldStiffness', 'valStiffness', (v) => v.toFixed(2), (v) => { state.stiffness = v; });
 bindSlider('sldWind', 'valWind', (v) => v.toFixed(1), (v) => { state.wind = v; });
 bindSlider('sldSpeed', 'valSpeed', (v) => `${v.toFixed(1)}x`, (v) => { state.speed = v; });
+bindSlider('sldJiggle', 'valJiggle', (v) => v.toFixed(1), (v) => { state.jiggle = v; });
 bindSlider('sldImpScale', 'valImpScale', (v) => v.toFixed(2), () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
 bindSlider('sldImpY', 'valImpY', (v) => `${v.toFixed(2)}m`, () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
 bindSlider('sldImpZ', 'valImpZ', (v) => `${v.toFixed(2)}m`, () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
@@ -1325,6 +1468,9 @@ function animate(now) {
     }
     rv.group.position.copy(rv.curPos); rv.group.lookAt(camera.position);
     rv.group.scale.setScalar(rv.grabbed ? 1.24 : rv.hovered ? 1.18 : pulse);
+    const frontOccluded = (camera.position.z < -0.25 && rv.anchorBase.z > 0.04);
+    rv.outerMat.opacity = frontOccluded ? 0.14 : 0.92;
+    rv.innerMat.opacity = frontOccluded ? 0.14 : 1.0;
     rv.innerMat.color.setHex(state.mode === 'pin' && rv.hovered ? 0xff6b78 : (rv.grabbed || rv.hovered ? 0x62f5c8 : 0xf8c146));
     if (rv.bowMesh && rv.bowPiece && rv.bowIdx >= 0) {
       const bi3 = rv.bowIdx * 3;
@@ -1341,6 +1487,7 @@ function animate(now) {
   }
 
   updateHandPose(rawDt, now);
+  stepGluteJiggle(rawDt);
   vrmCtrl.update(rawDt);
   renderer.render(scene, camera);
 

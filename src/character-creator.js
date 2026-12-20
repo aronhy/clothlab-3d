@@ -239,6 +239,8 @@ uniform float uHips;
 uniform float uShoulders;
 uniform float uLegs;
 uniform float uHideBlankHead;
+uniform vec3 uGluteJiggleL;
+uniform vec3 uGluteJiggleR;
 
 vec3 clDeformPos(vec3 pos) {
   float x = pos.x;
@@ -289,6 +291,16 @@ vec3 clDeformPos(vec3 pos) {
   float neckGuard = 1.0 - clamp((y - 1.49) / 0.07, 0.0, 1.0);
   nx *= 1.0 + (uShoulders - 1.0) * 0.22 * shEnvS * neckGuard;
 
+  // 7. Soft-body elastic glute jiggle waves (zero CPU cost, live normals & shadows!)
+  float backMask = smoothstep(0.025, -0.045, z);
+  if (backMask > 0.001) {
+    float wL = exp(-pow((x - 0.088) / 0.118, 2.0) - pow((y - 0.935) / 0.125, 2.0) - pow((z + 0.085) / 0.125, 2.0)) * backMask;
+    float wR = exp(-pow((x + 0.088) / 0.118, 2.0) - pow((y - 0.935) / 0.125, 2.0) - pow((z + 0.085) / 0.125, 2.0)) * backMask;
+    nx += uGluteJiggleL.x * wL + uGluteJiggleR.x * wR;
+    ny += uGluteJiggleL.y * wL + uGluteJiggleR.y * wR;
+    nz += uGluteJiggleL.z * wL + uGluteJiggleR.z * wR;
+  }
+
   return vec3(nx * uHeight, ny * uHeight, nz * uHeight);
 }
 `;
@@ -302,6 +314,8 @@ export function createBodyUniforms(avatar) {
     uShoulders:     { value: avatar.shoulders },
     uLegs:          { value: avatar.legs },
     uHideBlankHead: { value: avatar.headMode === 'vrm_head' ? 2.0 : (avatar.headMode === 'sculpt' ? 1.0 : 0.0) },
+    uGluteJiggleL:  { value: new THREE.Vector3() },
+    uGluteJiggleR:  { value: new THREE.Vector3() },
   };
 }
 
