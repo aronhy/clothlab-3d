@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=17" />
+  <link rel="stylesheet" href="./src/style.css?v=22" />
   <script type="importmap">
   {
     "imports": {
@@ -41,6 +41,11 @@
   <button class="panel-toggle" id="panelToggle">控制面板</button>
 
   <aside class="panel collapsed" id="controlPanel">
+    <div class="drawer-tabs" id="drawerTabs">
+      <button class="drawer-tab active" data-tab="cloth" data-i18n="tabCloth">服装物理</button>
+      <button class="drawer-tab" data-tab="avatar" data-i18n="tabAvatar">捏脸捏人</button>
+    </div>
+
     <div class="section">
       <div class="section-label" data-i18n="secLang">界面语言</div>
       <div class="lang-row" id="langButtons">
@@ -50,6 +55,21 @@
         <button class="lang-btn" data-lang="ko">한</button>
       </div>
     </div>
+
+    <div class="section">
+      <div class="section-label" data-i18n="secCam">镜头视角</div>
+      <div class="btn-grid cols-3" id="cameraButtons">
+        <button class="btn active" data-cam="full" data-i18n="camFull">全身</button>
+        <button class="btn" data-cam="face" data-i18n="camFace">脸部</button>
+        <button class="btn" data-cam="upper" data-i18n="camUpper">上身</button>
+        <button class="btn" data-cam="waist" data-i18n="camWaist">腰臀</button>
+        <button class="btn" data-cam="top" data-i18n="camTop">俯视</button>
+        <button class="btn" data-cam="feet" data-i18n="camFeet">脚趾特写</button>
+        <button class="btn" data-cam="side" data-i18n="camSide" style="grid-column: span 3;">侧面</button>
+      </div>
+    </div>
+
+    <div id="tabCloth">
 
     <div class="section">
       <div class="section-label" data-i18n="secMode">交互模式</div>
@@ -113,18 +133,6 @@
     </div>
 
     <div class="section">
-      <div class="section-label" data-i18n="secCam">镜头视角</div>
-      <div class="btn-grid cols-3" id="cameraButtons">
-        <button class="btn active" data-cam="full" data-i18n="camFull">全身</button>
-        <button class="btn" data-cam="waist" data-i18n="camWaist">腰臀</button>
-        <button class="btn" data-cam="upper" data-i18n="camUpper">上身</button>
-        <button class="btn" data-cam="top" data-i18n="camTop">俯视</button>
-        <button class="btn" data-cam="feet" data-i18n="camFeet">脚趾特写</button>
-        <button class="btn" data-cam="side" data-i18n="camSide">侧面</button>
-      </div>
-    </div>
-
-    <div class="section">
       <div class="section-label" data-i18n="secPhys">物理参数</div>
       <div class="slider-row">
         <div class="slider-head"><span data-i18n="physGravity">重力</span><span id="valGravity">-9.8 m/s²</span></div>
@@ -163,13 +171,134 @@
         <span><em style="font-style:normal;" data-i18n="statCons">约束</em> <strong id="statCons">0</strong></span>
       </div>
     </div>
+    </div><!-- /#tabCloth -->
+
+    <div id="tabAvatar" class="hidden">
+      <div class="section">
+        <div class="section-label" data-i18n="secHeadMode">头部风格</div>
+        <div class="btn-grid" id="headModeButtons">
+          <button class="btn active" data-head="blank" data-i18n="headBlank">经典无脸</button>
+          <button class="btn" data-head="sculpt" data-i18n="headSculpt">雕塑五官</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label" data-i18n="secPresets">快捷体型 & 随机</div>
+        <div class="btn-grid" id="avatarPresetButtons">
+          <button class="btn" data-preset="golden" data-i18n="presetGolden">黄金比例</button>
+          <button class="btn" data-preset="hourglass" data-i18n="presetHourglass">丰满沙漏</button>
+          <button class="btn" data-preset="runway" data-i18n="presetRunway">纤细超模</button>
+          <button class="btn" data-preset="petite" data-i18n="presetPetite">娇小甜妹</button>
+        </div>
+        <div class="btn-grid" style="margin-top:5px;">
+          <button class="btn primary" id="btnRandomAvatar" data-i18n="btnRandomAvatar">随机捏一个</button>
+          <button class="btn" id="btnResetAvatar" data-i18n="btnResetAvatar">恢复默认</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label" data-i18n="secSkin">肤质 / 雕塑材质</div>
+        <div class="swatch-row" id="skinSwatches"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-label" data-i18n="secHair">发型</div>
+        <div class="btn-grid cols-3" id="hairButtons">
+          <button class="btn active" data-hair="none" data-i18n="hairNone">无发</button>
+          <button class="btn" data-hair="bob" data-i18n="hairBob">波波头</button>
+          <button class="btn" data-hair="ponytail" data-i18n="hairPonytail">高马尾</button>
+          <button class="btn" data-hair="waves" data-i18n="hairWaves">长卷发</button>
+          <button class="btn" data-hair="bun" data-i18n="hairBun">丸子头</button>
+        </div>
+        <div class="section-label" style="margin-top:8px;" data-i18n="secHairColor">发色</div>
+        <div class="swatch-row" id="hairColorSwatches"></div>
+      </div>
+
+      <div class="section" id="irisLipSection">
+        <div class="section-label" data-i18n="secIrisLip">瞳色 / 唇色</div>
+        <div class="swatch-row" id="irisSwatches" style="margin-bottom:6px;"></div>
+        <div class="swatch-row" id="lipSwatches"></div>
+      </div>
+
+      <div class="section">
+        <div class="section-label" data-i18n="secBodySculpt">身材精雕（实时同步碰撞体）</div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="bodyHeight">身高比例</span><span id="valBodyHeight">1.00</span></div>
+          <input type="range" id="sldBodyHeight" min="0.90" max="1.10" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="bodyBust">胸围</span><span id="valBodyBust">1.00</span></div>
+          <input type="range" id="sldBodyBust" min="0.76" max="1.38" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="bodyWaist">腰围</span><span id="valBodyWaist">1.00</span></div>
+          <input type="range" id="sldBodyWaist" min="0.76" max="1.28" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="bodyHips">臀围</span><span id="valBodyHips">1.00</span></div>
+          <input type="range" id="sldBodyHips" min="0.80" max="1.32" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="bodyShoulders">肩宽</span><span id="valBodyShoulders">1.00</span></div>
+          <input type="range" id="sldBodyShoulders" min="0.86" max="1.16" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="bodyLegs">腿长</span><span id="valBodyLegs">1.00</span></div>
+          <input type="range" id="sldBodyLegs" min="0.88" max="1.14" step="0.01" value="1.00" />
+        </div>
+      </div>
+
+      <div class="section" id="faceSculptSection">
+        <div class="section-label" data-i18n="secFaceSculpt">五官精雕</div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceSlim">瘦脸</span><span id="valFaceSlim">0.25</span></div>
+          <input type="range" id="sldFaceSlim" min="0" max="1" step="0.02" value="0.25" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceChin">下巴尖度</span><span id="valFaceChin">0.20</span></div>
+          <input type="range" id="sldFaceChin" min="0" max="1" step="0.02" value="0.20" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceCheek">苹果肌</span><span id="valFaceCheek">0.15</span></div>
+          <input type="range" id="sldFaceCheek" min="0" max="1" step="0.02" value="0.15" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceNose">鼻梁高度</span><span id="valFaceNose">0.35</span></div>
+          <input type="range" id="sldFaceNose" min="0" max="1" step="0.02" value="0.35" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceLip">唇部丰满</span><span id="valFaceLip">0.35</span></div>
+          <input type="range" id="sldFaceLip" min="0" max="1" step="0.02" value="0.35" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceBrow">眉峰弧度</span><span id="valFaceBrow">0.30</span></div>
+          <input type="range" id="sldFaceBrow" min="0" max="1" step="0.02" value="0.30" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceEyeSize">眼睛大小</span><span id="valFaceEyeSize">1.00</span></div>
+          <input type="range" id="sldFaceEyeSize" min="0.78" max="1.25" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceEyeSpace">眼距</span><span id="valFaceEyeSpace">1.00</span></div>
+          <input type="range" id="sldFaceEyeSpace" min="0.85" max="1.18" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="faceEyeSlant">眼尾上扬</span><span id="valFaceEyeSlant">0.08</span></div>
+          <input type="range" id="sldFaceEyeSlant" min="-0.25" max="0.35" step="0.01" value="0.08" />
+        </div>
+      </div>
+
+      <div class="section">
+        <button class="btn primary" id="btnShareAvatar" style="width:100%;" data-i18n="btnShareAvatar">复制我的专属角色链接</button>
+      </div>
+    </div><!-- /#tabAvatar -->
   </aside>
 
   <div class="toast" id="toast"></div>
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 切到「自选系带」可在任意处加扣 · 可直接拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=21"></script>
+  <script type="module" src="./src/main.js?v=24"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

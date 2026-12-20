@@ -7,7 +7,15 @@ import { GARMENT_PRESETS } from './garments.js?v=15';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=19';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=24';
+import {
+  SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
+  DEFAULT_AVATAR, AVATAR_PRESETS,
+  createBodyUniforms, attachBodyDeformShader, updateBodyUniforms,
+  applyAvatarToCollider, getHeadRigTransform,
+  createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
+  loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
+} from './character-creator.js?v=24';
 
 const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -107,8 +115,9 @@ scene.add(buildStageRing(0.60, 0.0015, 0.22));
 
 const CAMERA_PRESETS = {
   full:  { pos: new THREE.Vector3(0.0, 1.08, 3.22), target: new THREE.Vector3(0.0, 0.94, 0.0) },
+  face:  { pos: new THREE.Vector3(0.0, 1.71, 0.56), target: new THREE.Vector3(0.0, 1.69, 0.01) },
   waist: { pos: new THREE.Vector3(0.0, 0.98, 1.26), target: new THREE.Vector3(0.0, 0.88, 0.0) },
-  upper: { pos: new THREE.Vector3(0.0, 1.44, 1.36), target: new THREE.Vector3(0.0, 1.33, 0.0) },
+  upper: { pos: new THREE.Vector3(0.0, 1.48, 1.56), target: new THREE.Vector3(0.0, 1.38, 0.0) },
   top:   { pos: new THREE.Vector3(0.18, 1.72, 0.92), target: new THREE.Vector3(0.0, 0.06, 0.02) },
   feet:  { pos: new THREE.Vector3(0.06, 0.28, 0.56), target: new THREE.Vector3(0.0, 0.03, -0.04) },
   side:  { pos: new THREE.Vector3(2.55, 1.06, 0.52), target: new THREE.Vector3(0.0, 0.94, 0.0) },
@@ -117,7 +126,19 @@ let camLerp = null;
 function goToCamera(key) {
   const p = CAMERA_PRESETS[key];
   if (!p) return;
-  camLerp = { startPos: camera.position.clone(), endPos: p.pos.clone(), startTgt: controls.target.clone(), endTgt: p.target.clone(), t: 0 };
+  const endPos = p.pos.clone();
+  const endTgt = p.target.clone();
+  if (key === 'face' || key === 'upper') {
+    const ht = getHeadRigTransform(avatar);
+    const dy = (ht.topY - 1.808);
+    endPos.y += dy;
+    endTgt.y += dy;
+  } else if (key === 'full') {
+    const hRatio = (avatar.height * (0.85 + 0.15 * avatar.legs));
+    endPos.z = 3.22 * Math.max(0.92, hRatio);
+    endTgt.y = 0.94 * hRatio;
+  }
+  camLerp = { startPos: camera.position.clone(), endPos, startTgt: controls.target.clone(), endTgt, t: 0 };
   document.querySelectorAll('#cameraButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === key));
 }
 
@@ -151,10 +172,197 @@ function showToast(msg, ms = 2400) {
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
 }
 
-// Creamy satin-porcelain finish
+const avatar = loadSavedAvatar();
+const loadedFromShareHash = window.location.hash.includes('avatar=');
+if (avatar.garmentId) state.garmentId = avatar.garmentId;
+if (avatar.fabricId && fabricLib[avatar.fabricId]) state.fabricId = avatar.fabricId;
+delete avatar.garmentId;
+delete avatar.fabricId;
+
+const bodyUniforms = createBodyUniforms(avatar);
+let baseColliderData = null;
+let avatarMeta = null;
+const avatarHeadGroup = new THREE.Group();
+scene.add(avatarHeadGroup);
+let sculptHeadMesh = null;
+let makeupCanvas = null;
+let makeupTex = null;
+const sculptHeadMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.24, metalness: 0.0, clearcoat: 0.24, clearcoatRoughness: 0.18, sheen: 0.14 });
+const hairMat = new THREE.MeshPhysicalMaterial({ color: 0x181a20, roughness: 0.44, metalness: 0.04, clearcoat: 0.18, clearcoatRoughness: 0.36, sheen: 0.52, sheenRoughness: 0.46, sheenColor: new THREE.Color(0xffffff) });
+let leftEyeGrp = null, rightEyeGrp = null, eyeMat = null, eyeTex = null;
+const hairCache = new Map();
+let activeHairKey = 'none';
+let activeHairObj = null;
+
+// Creamy satin-porcelain finish with GPU vertex-shader body sculpting & synced shadow depth!
 const porcelainMat = new THREE.MeshPhysicalMaterial({
-  color: 0xf4f6f8, roughness: 0.28, metalness: 0.0, clearcoat: 0.22, clearcoatRoughness: 0.22,
+  color: 0xeff2f6, roughness: 0.22, metalness: 0.0, clearcoat: 0.30, clearcoatRoughness: 0.16, sheen: 0.14,
 });
+attachBodyDeformShader(porcelainMat, bodyUniforms, false);
+const porcelainDepthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+attachBodyDeformShader(porcelainDepthMat, bodyUniforms, true);
+
+function applySkinAndFaceVisuals() {
+  const skinSpec = SKIN_FINISHES[avatar.skin] || SKIN_FINISHES.porcelain;
+  porcelainMat.color.setHex(skinSpec.color);
+  porcelainMat.roughness = skinSpec.roughness;
+  porcelainMat.metalness = skinSpec.metalness;
+  porcelainMat.clearcoat = skinSpec.clearcoat;
+  porcelainMat.clearcoatRoughness = skinSpec.clearcoatRoughness;
+  porcelainMat.sheen = skinSpec.sheen;
+
+  sculptHeadMat.roughness = skinSpec.roughness;
+  sculptHeadMat.metalness = skinSpec.metalness;
+  sculptHeadMat.clearcoat = skinSpec.clearcoat;
+  sculptHeadMat.clearcoatRoughness = skinSpec.clearcoatRoughness;
+  sculptHeadMat.sheen = skinSpec.sheen;
+
+  const hSpec = HAIR_COLORS[avatar.hairColor] || HAIR_COLORS.black;
+  hairMat.color.setHex(hSpec.color === null ? skinSpec.color : hSpec.color);
+  hairMat.roughness = hSpec.color === null ? skinSpec.roughness : 0.44;
+  hairMat.metalness = hSpec.color === null ? skinSpec.metalness : 0.04;
+  hairMat.sheenColor.setHex(hSpec.color === 0x181a20 ? 0x7d8796 : 0xffffff);
+
+  if (makeupCanvas && makeupTex) {
+    paintFaceMakeupTexture(makeupCanvas, avatar);
+    makeupTex.needsUpdate = true;
+  }
+  if (eyeMat) {
+    if (eyeTex) eyeTex.dispose();
+    eyeTex = createIrisCanvasTexture(avatar.iris);
+    eyeMat.map = eyeTex;
+    eyeMat.needsUpdate = true;
+  }
+}
+
+function applyFaceMorphsAndEyes() {
+  if (!sculptHeadMesh) return;
+  const dict = sculptHeadMesh.morphTargetDictionary;
+  const infl = sculptHeadMesh.morphTargetInfluences;
+  if (dict && infl) {
+    if (dict.slimFace !== undefined) infl[dict.slimFace] = avatar.slimFace;
+    if (dict.chinSharp !== undefined) infl[dict.chinSharp] = avatar.chinSharp;
+    if (dict.cheekFull !== undefined) infl[dict.cheekFull] = avatar.cheekFull;
+    if (dict.noseHeight !== undefined) infl[dict.noseHeight] = avatar.noseHeight;
+    if (dict.lipFull !== undefined) infl[dict.lipFull] = avatar.lipFull;
+    if (dict.browArch !== undefined) infl[dict.browArch] = avatar.browArch;
+  }
+  if (leftEyeGrp && rightEyeGrp && avatarMeta) {
+    const [rx, ry, rz] = avatarMeta.eyeSocketRight;
+    const [lx, ly, lz] = avatarMeta.eyeSocketLeft;
+    rightEyeGrp.position.set(rx * avatar.eyeSpacing, ry, rz - 0.0012);
+    leftEyeGrp.position.set(lx * avatar.eyeSpacing, ly, lz - 0.0012);
+    rightEyeGrp.scale.setScalar(avatar.eyeSize);
+    leftEyeGrp.scale.setScalar(avatar.eyeSize);
+    rightEyeGrp.rotation.z = avatar.eyeSlant;
+    leftEyeGrp.rotation.z = -avatar.eyeSlant;
+  }
+}
+
+async function setHairstyle(styleId) {
+  avatar.hair = styleId;
+  activeHairKey = styleId;
+  if (activeHairObj) { activeHairObj.visible = false; activeHairObj = null; }
+  if (styleId === 'none') { syncAvatarUI(); saveAvatar(avatar); return; }
+  const urlMap = {
+    bob: './assets/hair_bob.glb?v=22',
+    ponytail: './assets/hair_ponytail.glb?v=22',
+    waves: './assets/hair_waves.glb?v=22',
+    bun: './assets/hair_bun.glb?v=22',
+  };
+  const url = urlMap[styleId];
+  if (!url) return;
+  let obj = hairCache.get(styleId);
+  if (!obj) {
+    try {
+      const gltf = await loader.loadAsync(url);
+      obj = gltf.scene;
+      obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.material = hairMat; } });
+      avatarHeadGroup.add(obj);
+      hairCache.set(styleId, obj);
+    } catch (err) {
+      console.warn('Hair load failed:', styleId, err);
+      return;
+    }
+  }
+  if (activeHairKey === styleId) {
+    obj.visible = true;
+    activeHairObj = obj;
+  }
+  syncAvatarUI();
+  saveAvatar(avatar);
+}
+
+function applyAvatarBody(rebuildCloth = false) {
+  updateBodyUniforms(bodyUniforms, avatar);
+  const ht = getHeadRigTransform(avatar);
+  avatarHeadGroup.position.set(0, ht.posY, 0);
+  avatarHeadGroup.scale.setScalar(ht.scale);
+  if (sculptHeadMesh) {
+    const showSculpt = avatar.headMode === 'sculpt';
+    sculptHeadMesh.visible = showSculpt;
+    if (leftEyeGrp) leftEyeGrp.visible = showSculpt;
+    if (rightEyeGrp) rightEyeGrp.visible = showSculpt;
+  }
+  if (baseColliderData && collider) {
+    applyAvatarToCollider(baseColliderData, avatar, collider);
+    if (colliderDebugGroup) {
+      scene.remove(colliderDebugGroup);
+      colliderDebugGroup = collider.buildDebugGroup();
+      colliderDebugGroup.visible = state.showColliders;
+      scene.add(colliderDebugGroup);
+    }
+  }
+  if (rebuildCloth && activeGarment && state.garmentId !== 'custom_imported') {
+    const allTied = ringVisuals.length > 0 && ringVisuals.every((r) => r.active);
+    if (allTied) loadGarment(state.garmentId, state.fabricId);
+  }
+  saveAvatar(avatar);
+}
+
+async function loadAvatarAssets() {
+  const [meta, headGltf] = await Promise.all([
+    fetch('./assets/avatar_meta.json?v=23', { cache: 'no-store' }).then((r) => r.json()),
+    loader.loadAsync('./assets/face_sculpt.glb?v=23'),
+  ]);
+  avatarMeta = meta;
+  makeupCanvas = createFaceMakeupCanvas();
+  makeupTex = new THREE.CanvasTexture(makeupCanvas);
+  makeupTex.flipY = false; // glTF UV origin is top-left!
+  makeupTex.colorSpace = THREE.SRGBColorSpace;
+  sculptHeadMat.map = makeupTex;
+
+  headGltf.scene.traverse((o) => {
+    if (o.isMesh && !sculptHeadMesh) {
+      sculptHeadMesh = o;
+      o.castShadow = true;
+      o.receiveShadow = true;
+      o.material = sculptHeadMat;
+    }
+  });
+  avatarHeadGroup.add(headGltf.scene);
+
+  eyeTex = createIrisCanvasTexture(avatar.iris);
+  eyeMat = new THREE.MeshPhysicalMaterial({ map: eyeTex, roughness: 0.04, metalness: 0.0, clearcoat: 1.0, clearcoatRoughness: 0.04 });
+  const eyeGeo = new THREE.SphereGeometry(0.0112, 24, 18);
+  const makeEye = (sideSign) => {
+    const g = new THREE.Group();
+    const ball = new THREE.Mesh(eyeGeo, eyeMat);
+    ball.scale.set(1.06, 0.86, 0.64);
+    ball.rotation.y = -Math.PI * 0.5;
+    g.add(ball);
+    g.add(buildEyelashWing(sideSign));
+    return g;
+  };
+  rightEyeGrp = makeEye(1);
+  leftEyeGrp = makeEye(-1);
+  avatarHeadGroup.add(rightEyeGrp, leftEyeGrp);
+
+  applySkinAndFaceVisuals();
+  applyFaceMorphsAndEyes();
+  applyAvatarBody(false);
+  if (avatar.hair && avatar.hair !== 'none') await setHairstyle(avatar.hair);
+}
 
 async function loadFemaleMannequin() {
   const v = '?v=18';
@@ -162,14 +370,26 @@ async function loadFemaleMannequin() {
     fetch(`./assets/colliders_female.json${v}`, { cache: 'no-store' }).then((r) => r.json()),
     loader.loadAsync(`./assets/mannequin_female.glb${v}`),
   ]);
+  baseColliderData = collData;
   const root = gltf.scene;
-  root.traverse((obj) => { if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; obj.material = porcelainMat; } });
+  root.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      obj.material = porcelainMat;
+      obj.customDepthMaterial = porcelainDepthMat;
+      obj.frustumCulled = false;
+    }
+  });
   scene.add(root);
   collider = new MannequinCollider(collData);
+  applyAvatarToCollider(baseColliderData, avatar, collider);
   colliderDebugGroup = collider.buildDebugGroup();
   colliderDebugGroup.visible = state.showColliders;
   scene.add(colliderDebugGroup);
-  loadGarment('lace_ensemble', state.fabricId);
+  await loadAvatarAssets();
+  loadGarment(state.garmentId || 'lace_ensemble', state.fabricId);
+  if (loadedFromShareHash) showToast(t('toastAvatarLoaded'), 2800);
 }
 
 // ---------- Seamless One-Piece Dual-Pose Translucent Ghost Hand ----------
@@ -618,11 +838,12 @@ window.addEventListener('drop', (e) => { e.preventDefault(); dropOverlay.classLi
 window.addEventListener('keydown', (e) => {
   if (e.key === 'r' || e.key === 'R') resetAll();
   if (e.key === '1') goToCamera('full');
-  if (e.key === '2') goToCamera('waist');
+  if (e.key === '2') goToCamera('face');
   if (e.key === '3') goToCamera('upper');
-  if (e.key === '4') goToCamera('top');
-  if (e.key === '5') goToCamera('feet');
-  if (e.key === '6') goToCamera('side');
+  if (e.key === '4') goToCamera('waist');
+  if (e.key === '5') goToCamera('top');
+  if (e.key === '6') goToCamera('feet');
+  if (e.key === '7') goToCamera('side');
 });
 
 const camPip = document.getElementById('camPip');
@@ -750,9 +971,139 @@ document.getElementById('btnAudio').addEventListener('click', (e) => {
   audio.unlock(); state.audioEnabled = !state.audioEnabled; audio.setEnabled(state.audioEnabled);
   e.currentTarget.textContent = state.audioEnabled ? t('audioOn') : t('audioOff'); e.currentTarget.classList.toggle('active', state.audioEnabled);
 });
+// ---------- Character Creator UI Wiring ----------
+const skinSwatchesEl = document.getElementById('skinSwatches');
+for (const [id, spec] of Object.entries(SKIN_FINISHES)) {
+  const b = document.createElement('button');
+  b.className = 'swatch'; b.dataset.skin = id; b.style.background = spec.swatch; b.title = t(spec.labelKey);
+  b.addEventListener('click', () => { avatar.skin = id; applySkinAndFaceVisuals(); syncAvatarUI(); saveAvatar(avatar); });
+  skinSwatchesEl.appendChild(b);
+}
+const hairColorSwatchesEl = document.getElementById('hairColorSwatches');
+for (const [id, spec] of Object.entries(HAIR_COLORS)) {
+  const b = document.createElement('button');
+  b.className = 'swatch'; b.dataset.hairColor = id; b.style.background = spec.swatch; b.title = id;
+  b.addEventListener('click', () => { avatar.hairColor = id; applySkinAndFaceVisuals(); syncAvatarUI(); saveAvatar(avatar); });
+  hairColorSwatchesEl.appendChild(b);
+}
+const irisSwatchesEl = document.getElementById('irisSwatches');
+for (const [id, spec] of Object.entries(IRIS_COLORS)) {
+  const b = document.createElement('button');
+  b.className = 'swatch'; b.dataset.iris = id; b.style.background = spec.swatch; b.title = id;
+  b.addEventListener('click', () => { avatar.iris = id; applySkinAndFaceVisuals(); syncAvatarUI(); saveAvatar(avatar); });
+  irisSwatchesEl.appendChild(b);
+}
+const lipSwatchesEl = document.getElementById('lipSwatches');
+for (const [id, spec] of Object.entries(LIP_COLORS)) {
+  const b = document.createElement('button');
+  b.className = 'swatch'; b.dataset.lip = id; b.style.background = spec.swatch; b.title = id;
+  b.addEventListener('click', () => { avatar.lip = id; applySkinAndFaceVisuals(); syncAvatarUI(); saveAvatar(avatar); });
+  lipSwatchesEl.appendChild(b);
+}
+
+const AVATAR_BODY_SLIDERS = [
+  ['sldBodyHeight', 'valBodyHeight', 'height'],
+  ['sldBodyBust', 'valBodyBust', 'bust'],
+  ['sldBodyWaist', 'valBodyWaist', 'waist'],
+  ['sldBodyHips', 'valBodyHips', 'hips'],
+  ['sldBodyShoulders', 'valBodyShoulders', 'shoulders'],
+  ['sldBodyLegs', 'valBodyLegs', 'legs'],
+];
+const AVATAR_FACE_SLIDERS = [
+  ['sldFaceSlim', 'valFaceSlim', 'slimFace'],
+  ['sldFaceChin', 'valFaceChin', 'chinSharp'],
+  ['sldFaceCheek', 'valFaceCheek', 'cheekFull'],
+  ['sldFaceNose', 'valFaceNose', 'noseHeight'],
+  ['sldFaceLip', 'valFaceLip', 'lipFull'],
+  ['sldFaceBrow', 'valFaceBrow', 'browArch'],
+  ['sldFaceEyeSize', 'valFaceEyeSize', 'eyeSize'],
+  ['sldFaceEyeSpace', 'valFaceEyeSpace', 'eyeSpacing'],
+  ['sldFaceEyeSlant', 'valFaceEyeSlant', 'eyeSlant'],
+];
+
+function syncAvatarUI() {
+  document.querySelectorAll('#headModeButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.head === avatar.headMode));
+  document.querySelectorAll('#hairButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.hair === avatar.hair));
+  document.querySelectorAll('#skinSwatches .swatch').forEach((b) => { b.classList.toggle('active', b.dataset.skin === avatar.skin); b.title = t(SKIN_FINISHES[b.dataset.skin]?.labelKey || b.dataset.skin); });
+  document.querySelectorAll('#hairColorSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.hairColor === avatar.hairColor));
+  document.querySelectorAll('#irisSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.iris === avatar.iris));
+  document.querySelectorAll('#lipSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.lip === avatar.lip));
+  const isSculpt = avatar.headMode === 'sculpt';
+  document.getElementById('irisLipSection').classList.toggle('hidden', !isSculpt);
+  document.getElementById('faceSculptSection').classList.toggle('hidden', !isSculpt);
+  for (const [sid, lid, key] of [...AVATAR_BODY_SLIDERS, ...AVATAR_FACE_SLIDERS]) {
+    const el = document.getElementById(sid);
+    const lb = document.getElementById(lid);
+    if (el && lb) { el.value = String(avatar[key]); lb.textContent = Number(avatar[key]).toFixed(2); }
+  }
+}
+
+for (const [sid, lid, key] of AVATAR_BODY_SLIDERS) {
+  const s = document.getElementById(sid), l = document.getElementById(lid);
+  s.addEventListener('input', () => { avatar[key] = parseFloat(s.value); l.textContent = avatar[key].toFixed(2); applyAvatarBody(false); });
+  s.addEventListener('change', () => { applyAvatarBody(true); });
+}
+for (const [sid, lid, key] of AVATAR_FACE_SLIDERS) {
+  const s = document.getElementById(sid), l = document.getElementById(lid);
+  s.addEventListener('input', () => {
+    avatar[key] = parseFloat(s.value); l.textContent = avatar[key].toFixed(2);
+    applyFaceMorphsAndEyes();
+    if (key === 'lipFull' || key === 'browArch' || key === 'eyeSpacing' || key === 'eyeSlant') applySkinAndFaceVisuals();
+    saveAvatar(avatar);
+  });
+}
+
+document.querySelectorAll('#drawerTabs .drawer-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    const id = tab.dataset.tab;
+    document.querySelectorAll('#drawerTabs .drawer-tab').forEach((x) => x.classList.toggle('active', x === tab));
+    document.getElementById('tabCloth').classList.toggle('hidden', id !== 'cloth');
+    document.getElementById('tabAvatar').classList.toggle('hidden', id !== 'avatar');
+  });
+});
+document.querySelectorAll('#headModeButtons .btn').forEach((b) => {
+  b.addEventListener('click', () => { avatar.headMode = b.dataset.head; applyAvatarBody(false); syncAvatarUI(); if (avatar.headMode === 'sculpt') goToCamera('face'); });
+});
+document.querySelectorAll('#hairButtons .btn').forEach((b) => {
+  b.addEventListener('click', () => setHairstyle(b.dataset.hair));
+});
+document.querySelectorAll('#avatarPresetButtons .btn').forEach((b) => {
+  b.addEventListener('click', () => {
+    const pr = AVATAR_PRESETS[b.dataset.preset];
+    if (!pr) return;
+    Object.keys(pr).forEach((k) => { if (k !== 'labelKey') avatar[k] = pr[k]; });
+    applyFaceMorphsAndEyes(); applySkinAndFaceVisuals(); applyAvatarBody(true); syncAvatarUI();
+  });
+});
+document.getElementById('btnRandomAvatar').addEventListener('click', async () => {
+  const next = randomizeAvatar(avatar);
+  Object.assign(avatar, next);
+  applyFaceMorphsAndEyes(); applySkinAndFaceVisuals(); applyAvatarBody(true);
+  await setHairstyle(avatar.hair);
+  syncAvatarUI();
+});
+document.getElementById('btnResetAvatar').addEventListener('click', async () => {
+  Object.assign(avatar, DEFAULT_AVATAR);
+  applyFaceMorphsAndEyes(); applySkinAndFaceVisuals(); applyAvatarBody(true);
+  await setHairstyle(avatar.hair);
+  syncAvatarUI();
+  showToast(t('toastAvatarReset'));
+});
+document.getElementById('btnShareAvatar').addEventListener('click', async () => {
+  const shareUrl = buildAvatarShareUrl(avatar, { garmentId: state.garmentId === 'custom_imported' ? 'lace_ensemble' : state.garmentId, fabricId: state.fabricId });
+  try {
+    await navigator.clipboard.writeText(shareUrl);
+    showToast(t('toastShareCopied'), 3000);
+  } catch {
+    window.history.replaceState(null, '', shareUrl);
+    showToast(t('toastShareFail'), 3200);
+  }
+});
+
 const panel = document.getElementById('controlPanel');
 const panelToggle = document.getElementById('panelToggle');
 panelToggle.addEventListener('click', () => { const c = panel.classList.toggle('collapsed'); panelToggle.textContent = c ? t('panelOpen') : t('panelClose'); });
+syncAvatarUI();
 applyLanguage(getLang());
 
 function updateStats() {

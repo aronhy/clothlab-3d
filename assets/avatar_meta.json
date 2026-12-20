@@ -1,0 +1,30 @@
+{
+  "eyeSocketRight": [
+    0.02732,
+    1.693,
+    0.07963
+  ],
+  "eyeSocketLeft": [
+    -0.02732,
+    1.693,
+    0.07963
+  ],
+  "eyeSurfaceZ": 0.08183,
+  "browCenterY": 1.714,
+  "lipCenterY": 1.637,
+  "headPivot": [
+    0.0,
+    1.704,
+    -0.002
+  ],
+  "headMinY": 1.588,
+  "headMaxY": 1.808,
+  "shapeKeys": [
+    "slimFace",
+    "chinSharp",
+    "cheekFull",
+    "noseHeight",
+    "lipFull",
+    "browArch"
+  ]
+}
