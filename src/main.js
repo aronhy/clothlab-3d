@@ -7,7 +7,7 @@ import { GARMENT_PRESETS, pickRandomLook } from './garments.js?v=58';
 import { importCustomGarmentFile } from './cloth-importer.js?v=46';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=52';
-import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=59';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=60';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS, computeBodyMetrics,
@@ -2244,15 +2244,39 @@ function selectFabricById(id) {
 
 const garmentButtonsEl = document.getElementById('garmentButtons');
 const railGarmentsEl = document.getElementById('railGarments');
+const valRailGarmentEl = document.getElementById('valRailGarment');
+const valRailFabricEl = document.getElementById('valRailFabric');
+const valRailLightEl = document.getElementById('valRailLight');
+const valRailSkinEl = document.getElementById('valRailSkin');
+
+function syncRailBadges() {
+  if (valRailGarmentEl) {
+    valRailGarmentEl.textContent = state.garmentId === 'custom_imported'
+      ? (lastCustomFile?.name || t('secImportOnly'))
+      : tGarment(state.garmentId);
+  }
+  if (valRailFabricEl) valRailFabricEl.textContent = tFabric(state.fabricId);
+  if (valRailLightEl) {
+    const lSpec = STUDIO_LIGHT_PRESETS[state.lightPreset];
+    if (lSpec) valRailLightEl.textContent = t(lSpec.labelKey);
+  }
+  if (valRailSkinEl) {
+    const sSpec = SKIN_FINISHES[avatar.skin] || SKIN_FINISHES.porcelain;
+    valRailSkinEl.textContent = t(sSpec.labelKey);
+  }
+}
+
 for (const g of GARMENT_PRESETS) {
-  const b = document.createElement('button'); b.className = 'btn'; b.dataset.garment = g.id; b.textContent = tGarment(g.id);
-  b.addEventListener('click', () => { audio.unlock(); loadGarment(g.id, state.fabricId, true); });
-  garmentButtonsEl.appendChild(b);
+  if (garmentButtonsEl) {
+    const b = document.createElement('button'); b.className = 'btn'; b.dataset.garment = g.id; b.textContent = tGarment(g.id);
+    b.addEventListener('click', () => { audio.unlock(); loadGarment(g.id, state.fabricId, true); });
+    garmentButtonsEl.appendChild(b);
+  }
 
   const rb = document.createElement('button');
   rb.className = 'rail-garment-card';
   rb.dataset.garment = g.id;
-  rb.dataset.category = g.category || 'couture';
+  rb.dataset.category = g.category || 'dresses';
   rb.title = tGarment(g.id);
   rb.setAttribute('aria-label', tGarment(g.id));
   const img = document.createElement('img');
@@ -2261,6 +2285,8 @@ for (const g of GARMENT_PRESETS) {
   img.loading = 'eager';
   img.decoding = 'async';
   rb.appendChild(img);
+  rb.addEventListener('mouseenter', () => { if (valRailGarmentEl) valRailGarmentEl.textContent = tGarment(g.id); });
+  rb.addEventListener('mouseleave', syncRailBadges);
   rb.addEventListener('click', () => {
     audio.unlock();
     try { localStorage.setItem(LAST_RANDOM_GARMENT_KEY, g.id); } catch {}
@@ -2302,9 +2328,11 @@ document.getElementById('btnMobileRandomLook')?.addEventListener('click', trigge
 const fabricButtonsEl = document.getElementById('fabricButtons');
 const railFabricsEl = document.getElementById('railFabrics');
 for (const [id, spec] of Object.entries(fabricLib)) {
-  const c = document.createElement('button'); c.className = 'chip'; c.dataset.fabric = id; c.textContent = tFabric(id, spec.label);
-  c.addEventListener('click', () => selectFabricById(id));
-  fabricButtonsEl.appendChild(c);
+  if (fabricButtonsEl) {
+    const c = document.createElement('button'); c.className = 'chip'; c.dataset.fabric = id; c.textContent = tFabric(id, spec.label);
+    c.addEventListener('click', () => selectFabricById(id));
+    fabricButtonsEl.appendChild(c);
+  }
 
   const pearl = document.createElement('button');
   pearl.className = 'fabric-pearl';
@@ -2312,6 +2340,8 @@ for (const [id, spec] of Object.entries(fabricLib)) {
   pearl.style.background = FABRIC_PEARL_STYLES[id] || '#8894a0';
   pearl.title = tFabric(id, spec.label);
   pearl.setAttribute('aria-label', tFabric(id, spec.label));
+  pearl.addEventListener('mouseenter', () => { if (valRailFabricEl) valRailFabricEl.textContent = tFabric(id, spec.label); });
+  pearl.addEventListener('mouseleave', syncRailBadges);
   pearl.addEventListener('click', () => selectFabricById(id));
   railFabricsEl.appendChild(pearl);
 }
@@ -2345,6 +2375,7 @@ function syncQuickFxUI() {
     if (spec) d.title = t(spec.labelKey);
     d.classList.toggle('active', d.dataset.light === state.lightPreset);
   });
+  syncRailBadges();
 }
 
 function applyLanguage(code, persist = false) {
@@ -2381,6 +2412,7 @@ function applyLanguage(code, persist = false) {
   syncAudioUI();
   syncVideoRecUI();
   syncAvatarUI();
+  syncRailBadges();
   btnWebcam.textContent = state.webcamActive ? t('webcamStop') : (webcamStarting ? t('webcamStarting') : t('webcamStart'));
   if (hoveredRing && tooltip.classList.contains('show')) {
     const fLabel = tFastener(hoveredRing.id, hoveredRing.label);
@@ -2415,6 +2447,7 @@ function syncUIButtons() {
     b.classList.toggle('active', isAct);
   });
   syncMobileContextualDock();
+  syncRailBadges();
   document.getElementById('pinTools').classList.toggle('hidden', state.mode !== 'pin');
   document.getElementById('cutTools').classList.toggle('hidden', state.mode !== 'cut');
   renderer.domElement.classList.toggle('cursor-scissors', state.mode === 'cut');
@@ -2534,10 +2567,16 @@ document.getElementById('btnFxWet').addEventListener('click', () => {
 });
 
 document.querySelectorAll('#railLights .light-dot').forEach((d) => {
+  d.addEventListener('mouseenter', () => {
+    const spec = STUDIO_LIGHT_PRESETS[d.dataset.light];
+    if (spec && valRailLightEl) valRailLightEl.textContent = t(spec.labelKey);
+  });
+  d.addEventListener('mouseleave', syncRailBadges);
   d.addEventListener('click', () => {
     audio.unlock();
     audio.playClick(1.1);
     applyStudioLightPreset(d.dataset.light, true);
+    syncRailBadges();
   });
 });
 
@@ -2636,7 +2675,7 @@ function syncVideoRecUI() {
     lblRecordClip.textContent = t('btnRecordStop', { sec: secStr });
     if (recLiveLabel) recLiveLabel.textContent = t('recBadgeLabel', { sec: secStr });
   } else {
-    lblRecordClip.textContent = t('btnRecordClip');
+    lblRecordClip.textContent = t('btnRecordClipShort');
   }
 }
 
@@ -3013,6 +3052,7 @@ function selectSkinById(id, notify = true) {
   avatar.skin = id;
   applySkinAndFaceVisuals();
   syncAvatarUI();
+  syncRailBadges();
   saveAvatar(avatar);
   audio.playClick(1.06);
   if (notify) showToast(t('toastSkinChanged', { skin: t(spec.labelKey) }), 1500);
@@ -3031,6 +3071,8 @@ for (const [id, spec] of Object.entries(SKIN_FINISHES)) {
     const sp = document.createElement('button');
     sp.className = 'skin-pearl'; sp.dataset.skin = id; sp.style.background = spec.swatch; sp.title = t(spec.labelKey);
     sp.setAttribute('aria-label', t(spec.labelKey));
+    sp.addEventListener('mouseenter', () => { if (valRailSkinEl) valRailSkinEl.textContent = t(spec.labelKey); });
+    sp.addEventListener('mouseleave', syncRailBadges);
     sp.addEventListener('click', () => selectSkinById(id, true));
     railSkinsEl.appendChild(sp);
   }
@@ -3253,6 +3295,7 @@ function syncDrawerToggleButtons() {
   const avatarOpen = !collapsed && !document.getElementById('tabAvatar').classList.contains('hidden');
   panelToggle.textContent = collapsed ? t('panelOpen') : t('panelClose');
   btnModelDrawer?.classList.toggle('active', avatarOpen);
+  document.body.classList.toggle('panel-open', !collapsed);
 }
 
 function openModelDrawer(toggleIfAlreadyOpen = false) {
@@ -3308,6 +3351,7 @@ function updateStats() {
   document.getElementById('statCons').textContent = cons;
   document.getElementById('statPins').textContent = `${activePins}/${ringVisuals.length}`;
   syncMobileContextualDock();
+  syncRailBadges();
 }
 
 async function init() {

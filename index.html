@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ClothLab 3D · 实时 3D 布料物理与打光参考工作室</title>
-  <link rel="stylesheet" href="./src/style.css?v=59" />
+  <link rel="stylesheet" href="./src/style.css?v=60" />
   <script type="importmap">
   {
     "imports": {
@@ -157,15 +157,22 @@
         <button class="rail-cat-btn" data-cat="drapes" data-i18n="catDrapes">披肩外搭</button>
       </div>
       <div class="rail-garment-list" id="railGarments"></div>
+      <div class="rail-active-caption" id="valRailGarment">高定蕾丝套裙</div>
     </div>
 
     <div class="rail-sec" data-rail-sec="fabrics">
-      <div class="rail-label" data-i18n="railFabrics">面料色卡</div>
+      <div class="rail-label-row">
+        <span class="rail-label" data-i18n="railFabrics">面料色卡</span>
+        <span class="rail-badge" id="valRailFabric">黑色蕾丝</span>
+      </div>
       <div class="rail-fabric-grid" id="railFabrics"></div>
     </div>
 
     <div class="rail-sec rail-sec-model" data-rail-sec="model">
-      <div class="rail-label" data-i18n="railModel">模特肤色 · 身材</div>
+      <div class="rail-label-row">
+        <span class="rail-label" data-i18n="railModel">模特肤色 · 身材</span>
+        <span class="rail-badge" id="valRailSkin">冷白瓷</span>
+      </div>
       <div class="rail-skin-row" id="railSkins"></div>
       <div class="mobile-body-presets" id="mobileBodyPresets">
         <button class="m-body-chip" data-preset="golden" data-i18n="presetGolden">黄金比例</button>
@@ -221,7 +228,10 @@
           <span data-i18n="fxWet">水雾湿</span>
         </button>
       </div>
-      <div class="rail-label rail-lights-label" style="margin-top:8px;" data-i18n="railLights">棚拍光影</div>
+      <div class="rail-label-row rail-lights-label" style="margin-top:7px;">
+        <span class="rail-label" data-i18n="railLights">棚拍光影</span>
+        <span class="rail-badge" id="valRailLight">冷白画廊</span>
+      </div>
       <div class="rail-light-row" id="railLights">
         <button class="light-dot active" data-light="gallery" title="冷白画廊" style="background: radial-gradient(circle at 35% 35%, #ffffff 0%, #c8d7e6 55%, #5c6d7d 100%);"></button>
         <button class="light-dot" data-light="sunset" title="暖金日落" style="background: radial-gradient(circle at 35% 35%, #fff2c6 0%, #f59c42 52%, #6e3745 100%);"></button>
@@ -240,18 +250,18 @@
       </div>
       <div class="rail-capture-grid">
         <button class="rail-snap-btn" id="btnCleanSnap" title="隐藏 UI 导出高清 PNG">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
             <circle cx="12" cy="13" r="4"></circle>
           </svg>
-          <span data-i18n="btnSnap">纯净棚拍截图</span>
+          <span data-i18n="btnSnapShort">截图</span>
         </button>
         <button class="rail-rec-btn" id="btnRecordClip" title="录制 6 秒纯净循环视频（带域名水印）">
-          <svg class="rec-icon-idle" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="rec-icon-idle" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9"></circle>
             <circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"></circle>
           </svg>
-          <span id="lblRecordClip" data-i18n="btnRecordClip">录 6 秒视频</span>
+          <span id="lblRecordClip" data-i18n="btnRecordClipShort">6s 视频</span>
         </button>
         <button class="rail-pack-btn" id="btnQuickAiPack" title="一键打包彩图 / 透明底 / Depth / Normal / 线框 (.ZIP)">
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -294,22 +304,26 @@
 
   <aside class="panel collapsed" id="controlPanel">
     <div class="drawer-tabs" id="drawerTabs">
-      <button class="drawer-tab active" data-tab="cloth" data-i18n="tabCloth">服装物理</button>
+      <button class="drawer-tab active" data-tab="cloth" data-i18n="tabCloth">工作室工具</button>
       <button class="drawer-tab" data-tab="avatar" data-i18n="tabAvatar">身材调节</button>
     </div>
 
-    <div class="section">
-      <div class="section-label" data-i18n="secLang">界面语言</div>
-      <div class="lang-row" id="langButtons">
-        <button class="lang-btn active" data-lang="zh">中</button>
-        <button class="lang-btn" data-lang="en">EN</button>
-        <button class="lang-btn" data-lang="ja">日</button>
-        <button class="lang-btn" data-lang="ko">한</button>
+    <div id="tabCloth">
+
+    <div class="section" id="creatorExportSection">
+      <div class="section-label" data-i18n="secCreatorExport">画师 · AI 控图导出</div>
+      <div class="btn-grid">
+        <button class="btn" id="btnExportAlpha" data-i18n="btnExportAlpha">透明底 PNG</button>
+        <button class="btn" id="btnExportDepth" data-i18n="btnExportDepth">Depth 深度图</button>
+        <button class="btn" id="btnExportNormal" data-i18n="btnExportNormal">Normal 法线图</button>
+        <button class="btn" id="btnExportWire" data-i18n="btnExportWire">线框拓扑图</button>
       </div>
+      <button class="btn creator-pack-btn" id="btnExportAiPack" style="width:100%;margin-top:6px;" data-i18n="btnExportAiPack">一键打包 5 通道 (.ZIP)</button>
+      <div class="tiny-note" style="margin-top:5px;" data-i18n="exportAiNote">像素级 1:1 对齐 · 直连 ControlNet / ComfyUI / PS 垫图</div>
     </div>
 
     <div class="section">
-      <div class="section-label" data-i18n="secCam">镜头视角</div>
+      <div class="section-label" data-i18n="secCamQuick">镜头视角 & 快捷操作</div>
       <div class="btn-grid cols-3" id="cameraButtons">
         <button class="btn active" data-cam="full" data-i18n="camFull">全身</button>
         <button class="btn" data-cam="upper" data-i18n="camUpper">上身</button>
@@ -318,39 +332,8 @@
         <button class="btn" data-cam="side" data-i18n="camSide">侧面</button>
         <button class="btn" data-cam="top" data-i18n="camTop">俯视</button>
       </div>
-    </div>
-
-    <div id="tabCloth">
-
-    <div class="section">
-      <div class="section-label" data-i18n="secMode">交互模式</div>
-      <div class="btn-grid" id="modeButtons">
-        <button class="btn active" data-mode="untie" data-i18n="modeUntie">解扣测试</button>
-        <button class="btn" data-mode="drag" data-i18n="modeDrag">自由拽布</button>
-        <button class="btn" data-mode="cut" data-i18n="modeCut">版型裁切</button>
-        <button class="btn" data-mode="pin" data-i18n="modePin">自选系带</button>
-        <button class="btn" data-mode="wind" data-i18n="modeWind" style="grid-column: span 2;">阵风吹拂</button>
-      </div>
-      <div class="pin-tools hidden" id="cutTools">
-        <div class="tiny-note" data-i18n="cutNote">划过布面精准开衩 · 剪口处可切「自由拽布」继续撕开</div>
-        <div class="btn-grid" style="margin-top:6px;">
-          <button class="btn" id="btnUndoCut" data-i18n="btnUndoCut">撤销上一刀</button>
-          <button class="btn primary" id="btnHealCuts" data-i18n="btnHealCuts">修复全部 (R)</button>
-        </div>
-      </div>
-      <div class="pin-tools hidden" id="pinTools">
-        <div class="tiny-note" data-i18n="pinNote">左键点布面添加系带 · 点已有圆环删除</div>
-        <div class="btn-grid" style="margin-top:6px;">
-          <button class="btn" id="btnSavePins" data-i18n="btnSavePins">保存系带</button>
-          <button class="btn" id="btnClearPins" data-i18n="btnClearPins">清空系带</button>
-        </div>
-      </div>
-    </div>
-
-    <div class="section">
-      <div class="section-label" data-i18n="secQuick">快捷操作</div>
-      <div class="btn-grid">
-        <button class="btn primary" id="btnReset" data-i18n="btnReset">全部复原</button>
+      <div class="btn-grid" style="margin-top:6px;">
+        <button class="btn primary" id="btnReset" data-i18n="btnReset">全部复原 (R)</button>
         <button class="btn" id="btnUntieNext" data-i18n="btnUntieNext">解下一扣</button>
         <button class="btn" id="btnUntieLeft" data-i18n="btnUntieLeft">解开左侧</button>
         <button class="btn" id="btnUntieRight" data-i18n="btnUntieRight">解开右侧</button>
@@ -358,9 +341,8 @@
     </div>
 
     <div class="section">
-      <div class="section-label" data-i18n="secGarment">服装预设 & 自定义导入</div>
-      <div class="btn-grid" id="garmentButtons"></div>
-      <div style="margin-top:7px;">
+      <div class="section-label" data-i18n="secImportOnly">自定义服装导入</div>
+      <div>
         <select id="importFitMode" class="select-input">
           <option value="auto_top" data-i18n="fitTop">导入贴合：自动穿在上装</option>
           <option value="auto_waist" data-i18n="fitWaist">导入贴合：自动围在腰臀</option>
@@ -387,23 +369,6 @@
     </div>
 
     <div class="section">
-      <div class="section-label" data-i18n="secFabric">面料材质</div>
-      <div class="chip-row" id="fabricButtons"></div>
-    </div>
-
-    <div class="section" id="creatorExportSection">
-      <div class="section-label" data-i18n="secCreatorExport">画师 · AI 控图导出</div>
-      <div class="btn-grid">
-        <button class="btn" id="btnExportAlpha" data-i18n="btnExportAlpha">透明底 PNG</button>
-        <button class="btn" id="btnExportDepth" data-i18n="btnExportDepth">Depth 深度图</button>
-        <button class="btn" id="btnExportNormal" data-i18n="btnExportNormal">Normal 法线图</button>
-        <button class="btn" id="btnExportWire" data-i18n="btnExportWire">线框拓扑图</button>
-      </div>
-      <button class="btn creator-pack-btn" id="btnExportAiPack" style="width:100%;margin-top:6px;" data-i18n="btnExportAiPack">一键打包 5 通道 (.ZIP)</button>
-      <div class="tiny-note" style="margin-top:5px;" data-i18n="exportAiNote">像素级 1:1 对齐 · 直连 ControlNet / ComfyUI / PS 垫图</div>
-    </div>
-
-    <div class="section">
       <div class="section-label" data-i18n="secPhys">物理参数</div>
       <div class="slider-row">
         <div class="slider-head"><span data-i18n="physGravity">重力</span><span id="valGravity">-9.8 m/s²</span></div>
@@ -424,7 +389,25 @@
     </div>
 
     <div class="section">
-      <div class="section-label" data-i18n="secCamDebug">摄像头手势 & 调试</div>
+      <div class="section-label" data-i18n="secAdvModes">高阶工具 & 手势调试</div>
+      <div class="btn-grid" id="modeButtons" style="margin-bottom:6px;">
+        <button class="btn" data-mode="pin" data-i18n="modePin">自选系带</button>
+        <button class="btn" data-mode="wind" data-i18n="modeWind">阵风吹拂</button>
+      </div>
+      <div class="pin-tools hidden" id="cutTools" style="margin-bottom:6px;">
+        <div class="tiny-note" data-i18n="cutNote">划过布面精准开衩 · 剪口处可切「自由拽布」继续撕开</div>
+        <div class="btn-grid" style="margin-top:6px;">
+          <button class="btn" id="btnUndoCut" data-i18n="btnUndoCut">撤销上一刀</button>
+          <button class="btn primary" id="btnHealCuts" data-i18n="btnHealCuts">修复全部 (R)</button>
+        </div>
+      </div>
+      <div class="pin-tools hidden" id="pinTools" style="margin-bottom:6px;">
+        <div class="tiny-note" data-i18n="pinNote">左键点布面添加系带 · 点已有圆环删除</div>
+        <div class="btn-grid" style="margin-top:6px;">
+          <button class="btn" id="btnSavePins" data-i18n="btnSavePins">保存系带</button>
+          <button class="btn" id="btnClearPins" data-i18n="btnClearPins">清空系带</button>
+        </div>
+      </div>
       <button class="btn" id="btnWebcam" style="width:100%;margin-bottom:5px;">开启摄像头手势追踪</button>
       <div class="privacy-note" id="webcamPrivacyNote">
         <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -642,6 +625,16 @@
       </div>
     </div><!-- /#tabAvatar -->
 
+    <div class="panel-footer-lang">
+      <span class="footer-lang-label" data-i18n="secLang">界面语言</span>
+      <div class="lang-row compact" id="langButtons">
+        <button class="lang-btn active" data-lang="zh">中</button>
+        <button class="lang-btn" data-lang="en">EN</button>
+        <button class="lang-btn" data-lang="ja">日</button>
+        <button class="lang-btn" data-lang="ko">한</button>
+      </div>
+    </div>
+
     <div class="panel-support">
       <a class="support-coffee-btn" id="btnPanelCoffee" href="https://buymeacoffee.com/clothlab3d" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -658,9 +651,9 @@
 
   <div class="toast" id="toast"></div>
   <div class="ring-tooltip" id="ringTooltip"></div>
-  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环测试解扣垂坠 · 自由拖拽面料褶皱或开衩裁切 · 可拖入 .OBJ/.GLB 服装 · 按 R 复原</div>
+  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击圆环解扣 · 拖拽褶皱或裁切 · 拖入 .OBJ/.GLB · R 复原</div>
 
-  <script type="module" src="./src/main.js?v=59"></script>
+  <script type="module" src="./src/main.js?v=60"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

@@ -15,7 +15,7 @@ Real-time interactive **3D cloth physics, drapery & studio lighting reference st
 - **Studio Draping & Pattern Tools**: Fastener drape testing, free fabric fold dragging, precision pattern slit cutting (with undo & restore), and custom tie pins.
 - **9 Editorial Couture & Studio Garments + 10 Fabrics**: Lace ensemble, halter qipao, pleated midi sarong, halter couture dress, bias-cut satin dress, belted silk robe, shoulder cape, draped silk scarf, and studio apron across 4 studio lighting presets.
 - **Sculpted Faceless Mannequin & Exact Body Metrics**: 8 mannequin/skin finishes, 6 body presets, and live height/weight/bust/waist/hips/shoulders/legs morphing with synced SDF colliders and shareable links.
-- **Studio Capture**: Clean UI-free PNG studio snapshots and one-click 6-second H.264 MP4 video clip export.
+- **Creator & AI Reference Multi-Pass Export**: One-click clean PNG snapshots, 6-second H.264 MP4 clips, and a 1:1 pixel-aligned 5-pass `.ZIP` reference pack (`Studio RGB` + `32-bit Transparent PNG` + `ControlNet Depth` + `ControlNet Normal` + `Hidden-Line Wireframe` + body/camera metadata).
 - **Custom Local 3D Garment Import**: Drag & drop local `.OBJ` / `.GLB` / `.GLTF` garment meshes (processed 100% locally in your browser).
 - **On-Device Webcam Hand Tracking**: Optional MediaPipe `HandLandmarker` touchless control — runs 100% locally in your browser without uploading camera video.
 - **Multi-language & Mobile-Ready**: Simplified Chinese (`中`), English (`EN`), Japanese (`日`), and Korean (`한`).

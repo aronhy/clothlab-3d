@@ -54,11 +54,7 @@ function triggerDataUrlDownload(dataUrl, filename) {
 }
 
 function createMannequinDepthMaterial(bodyUniforms, depthRangeUniforms) {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      ...bodyUniforms,
-      ...depthRangeUniforms,
-    },
+  const mat = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
       ${GLSL_DEFORM_FUNC}
       varying float vViewDepth;
@@ -82,11 +78,13 @@ function createMannequinDepthMaterial(bodyUniforms, depthRangeUniforms) {
     `,
     toneMapped: false,
   });
+  // Assign AFTER construction so ShaderMaterial does not clone away live bodyUniforms / depthRangeUniforms refs
+  mat.uniforms = { ...bodyUniforms, ...depthRangeUniforms };
+  return mat;
 }
 
 function createMannequinNormalMaterial(bodyUniforms) {
-  return new THREE.ShaderMaterial({
-    uniforms: { ...bodyUniforms },
+  const mat = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
       ${GLSL_DEFORM_FUNC}
       varying vec3 vViewNormal;
@@ -114,22 +112,17 @@ function createMannequinNormalMaterial(bodyUniforms) {
     `,
     toneMapped: false,
   });
+  mat.uniforms = { ...bodyUniforms };
+  return mat;
 }
 
 function createClothDepthMaterial(origMat, depthRangeUniforms) {
   const alphaMap = origMat?.alphaMap || null;
   const repeat = alphaMap?.repeat || { x: 1, y: 1 };
   const offset = alphaMap?.offset || { x: 0, y: 0 };
-  return new THREE.ShaderMaterial({
+  const cutoff = (origMat?.alphaTest && origMat.alphaTest > 0) ? origMat.alphaTest : 0.12;
+  const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: {
-      ...depthRangeUniforms,
-      uHasAlphaMap: { value: alphaMap ? 1.0 : 0.0 },
-      uAlphaMap: { value: alphaMap || DUMMY_WHITE_TEX },
-      uUvRepeat: { value: new THREE.Vector2(repeat.x, repeat.y) },
-      uUvOffset: { value: new THREE.Vector2(offset.x, offset.y) },
-      uAlphaCutoff: { value: 0.22 },
-    },
     vertexShader: /* glsl */ `
       varying float vViewDepth;
       varying vec2 vUv;
@@ -162,21 +155,24 @@ function createClothDepthMaterial(origMat, depthRangeUniforms) {
     `,
     toneMapped: false,
   });
+  mat.uniforms = {
+    ...depthRangeUniforms,
+    uHasAlphaMap: { value: alphaMap ? 1.0 : 0.0 },
+    uAlphaMap: { value: alphaMap || DUMMY_WHITE_TEX },
+    uUvRepeat: { value: new THREE.Vector2(repeat.x, repeat.y) },
+    uUvOffset: { value: new THREE.Vector2(offset.x, offset.y) },
+    uAlphaCutoff: { value: cutoff },
+  };
+  return mat;
 }
 
 function createClothNormalMaterial(origMat) {
   const alphaMap = origMat?.alphaMap || null;
   const repeat = alphaMap?.repeat || { x: 1, y: 1 };
   const offset = alphaMap?.offset || { x: 0, y: 0 };
-  return new THREE.ShaderMaterial({
+  const cutoff = (origMat?.alphaTest && origMat.alphaTest > 0) ? origMat.alphaTest : 0.12;
+  const mat = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    uniforms: {
-      uHasAlphaMap: { value: alphaMap ? 1.0 : 0.0 },
-      uAlphaMap: { value: alphaMap || DUMMY_WHITE_TEX },
-      uUvRepeat: { value: new THREE.Vector2(repeat.x, repeat.y) },
-      uUvOffset: { value: new THREE.Vector2(offset.x, offset.y) },
-      uAlphaCutoff: { value: 0.22 },
-    },
     vertexShader: /* glsl */ `
       varying vec3 vViewNormal;
       varying vec2 vUv;
@@ -205,6 +201,14 @@ function createClothNormalMaterial(origMat) {
     `,
     toneMapped: false,
   });
+  mat.uniforms = {
+    uHasAlphaMap: { value: alphaMap ? 1.0 : 0.0 },
+    uAlphaMap: { value: alphaMap || DUMMY_WHITE_TEX },
+    uUvRepeat: { value: new THREE.Vector2(repeat.x, repeat.y) },
+    uUvOffset: { value: new THREE.Vector2(offset.x, offset.y) },
+    uAlphaCutoff: { value: cutoff },
+  };
+  return mat;
 }
 
 export class CreatorPassExporter {
