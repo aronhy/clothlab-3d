@@ -126,18 +126,18 @@ export function evalBodyDeformCPU(x, y, z, p, out = { x: 0, y: 0, z: 0 }) {
   let nx = x;
   let nz = z;
 
-  // 2. Hips / Glutes envelope around y=0.963
-  const hipEnv = Math.exp(-(((y - 0.960) / 0.115) ** 2));
+  // 2. Hips / Glutes envelope around y=0.953
+  const hipEnv = Math.exp(-(((y - 0.952) / 0.115) ** 2));
   nx *= 1.0 + hips * 0.24 * hipEnv;
   nz *= 1.0 + hips * (z < 0.0 ? 0.28 : 0.14) * hipEnv;
 
-  // 3. Waist cinch/expand around y=1.132
-  const waistEnv = Math.exp(-(((y - 1.132) / 0.088) ** 2));
+  // 3. Waist cinch/expand around y=1.114
+  const waistEnv = Math.exp(-(((y - 1.114) / 0.088) ** 2));
   nx *= 1.0 + waist * 0.26 * waistEnv;
   nz *= 1.0 + waist * 0.20 * waistEnv;
 
-  // 4. Bust fullness (focused smoothly on front chest around y=1.298)
-  const chestEnv = Math.exp(-(((y - 1.298) / 0.086) ** 2));
+  // 4. Bust fullness (focused smoothly on front chest around y=1.291)
+  const chestEnv = Math.exp(-(((y - 1.291) / 0.086) ** 2));
   const frontW = Math.max(0.0, Math.min(1.0, (z + 0.02) / 0.12));
   const frontS = frontW * frontW * (3.0 - 2.0 * frontW);
   const lateralMask = Math.exp(-(((Math.abs(x) - 0.058) / 0.088) ** 2));
@@ -271,15 +271,15 @@ vec3 clDeformPos(vec3 pos) {
   float nx = x;
   float nz = z;
 
-  float hipEnv = exp(-pow((y - 0.960) / 0.115, 2.0));
+  float hipEnv = exp(-pow((y - 0.952) / 0.115, 2.0));
   nx *= 1.0 + (uHips - 1.0) * 0.24 * hipEnv;
   nz *= 1.0 + (uHips - 1.0) * (z < 0.0 ? 0.28 : 0.14) * hipEnv;
 
-  float waistEnv = exp(-pow((y - 1.132) / 0.088, 2.0));
+  float waistEnv = exp(-pow((y - 1.114) / 0.088, 2.0));
   nx *= 1.0 + (uWaist - 1.0) * 0.26 * waistEnv;
   nz *= 1.0 + (uWaist - 1.0) * 0.20 * waistEnv;
 
-  float chestEnv = exp(-pow((y - 1.298) / 0.086, 2.0));
+  float chestEnv = exp(-pow((y - 1.291) / 0.086, 2.0));
   float frontW = clamp((z + 0.02) / 0.12, 0.0, 1.0);
   float frontS = frontW * frontW * (3.0 - 2.0 * frontW);
   float lateralMask = exp(-pow((abs(x) - 0.058) / 0.088, 2.0));
@@ -288,14 +288,14 @@ vec3 clDeformPos(vec3 pos) {
 
   float shEnv = clamp((y - 1.04) / 0.34, 0.0, 1.0);
   float shEnvS = shEnv * shEnv * (3.0 - 2.0 * shEnv);
-  float neckGuard = 1.0 - clamp((y - 1.49) / 0.07, 0.0, 1.0);
+  float neckGuard = 1.0 - clamp((y - 1.48) / 0.07, 0.0, 1.0);
   nx *= 1.0 + (uShoulders - 1.0) * 0.22 * shEnvS * neckGuard;
 
   // 7. Soft-body elastic glute jiggle waves (zero CPU cost, live normals & shadows!)
   float backMask = smoothstep(0.025, -0.045, z);
   if (backMask > 0.001) {
-    float wL = exp(-pow((x - 0.082) / 0.118, 2.0) - pow((y - 0.955) / 0.125, 2.0) - pow((z + 0.105) / 0.125, 2.0)) * backMask;
-    float wR = exp(-pow((x + 0.082) / 0.118, 2.0) - pow((y - 0.955) / 0.125, 2.0) - pow((z + 0.105) / 0.125, 2.0)) * backMask;
+    float wL = exp(-pow((x - 0.078) / 0.114, 2.0) - pow((y - 0.948) / 0.120, 2.0) - pow((z + 0.100) / 0.120, 2.0)) * backMask;
+    float wR = exp(-pow((x + 0.078) / 0.114, 2.0) - pow((y - 0.948) / 0.120, 2.0) - pow((z + 0.100) / 0.120, 2.0)) * backMask;
     nx += uGluteJiggleL.x * wL + uGluteJiggleR.x * wR;
     ny += uGluteJiggleL.y * wL + uGluteJiggleR.y * wR;
     nz += uGluteJiggleL.z * wL + uGluteJiggleR.z * wR;
@@ -351,7 +351,7 @@ export function attachBodyDeformShader(material, uniforms, isDepth = false) {
       'vec3 transformed = clDeformPos(position);'
     );
   };
-  material.customProgramCacheKey = () => (isDepth ? 'cl_body_depth_v2' : 'cl_body_pbr_v2');
+  material.customProgramCacheKey = () => (isDepth ? 'cl_body_depth_v3' : 'cl_body_pbr_v3');
 }
 
 export function updateBodyUniforms(uniforms, avatar) {

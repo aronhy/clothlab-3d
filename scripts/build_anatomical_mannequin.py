@@ -34,10 +34,25 @@ CC0_MANIFEST = {
     "rig/weights.default.json": f"{MPFB_BASE_URL}/rigs/standard/weights.default.json",
     "targets/female_young_slim.target": f"{MH_BASE_URL}/targets/macrodetails/universal-female-young-averagemuscle-minweight.target",
     "targets/female_young_avg.target": f"{MH_BASE_URL}/targets/macrodetails/universal-female-young-averagemuscle-averageweight.target",
-    "targets/female_young_toned.target": f"{MH_BASE_URL}/targets/macrodetails/universal-female-young-maxmuscle-minweight.target",
+    "targets/female_young_delicate.target": f"{MH_BASE_URL}/targets/macrodetails/universal-female-young-minmuscle-minweight.target",
     "targets/female_ideal.target": f"{MH_BASE_URL}/targets/macrodetails/proportions/female-young-averagemuscle-minweight-idealproportions.target",
-    "targets/caucasian_female.target": f"{MH_BASE_URL}/targets/macrodetails/caucasian-female-young.target",
     "targets/asian_female.target": f"{MH_BASE_URL}/targets/macrodetails/asian-female-young.target",
+    "targets/neck_slim_x.target": f"{MH_BASE_URL}/targets/neck/neck-scale-horiz-decr.target",
+    "targets/neck_slim_z.target": f"{MH_BASE_URL}/targets/neck/neck-scale-depth-decr.target",
+    "targets/neck_long.target": f"{MH_BASE_URL}/targets/neck/neck-scale-vert-incr.target",
+    "targets/m_neck_circ_decr.target": f"{MH_BASE_URL}/targets/measure/measure-neck-circ-decr.target",
+    "targets/m_shoulder_decr.target": f"{MH_BASE_URL}/targets/measure/measure-shoulder-dist-decr.target",
+    "targets/m_underbust_decr.target": f"{MH_BASE_URL}/targets/measure/measure-underbust-circ-decr.target",
+    "targets/m_waist_decr.target": f"{MH_BASE_URL}/targets/measure/measure-waist-circ-decr.target",
+    "targets/m_upperarm_decr.target": f"{MH_BASE_URL}/targets/measure/measure-upperarm-circ-decr.target",
+    "targets/m_wrist_decr.target": f"{MH_BASE_URL}/targets/measure/measure-wrist-circ-decr.target",
+    "targets/m_calf_decr.target": f"{MH_BASE_URL}/targets/measure/measure-calf-circ-decr.target",
+    "targets/m_ankle_decr.target": f"{MH_BASE_URL}/targets/measure/measure-ankle-circ-decr.target",
+    "targets/torso_narrow.target": f"{MH_BASE_URL}/targets/torso/torso-scale-horiz-decr.target",
+    "targets/l_hand_petite.target": f"{MH_BASE_URL}/targets/armslegs/l-hand-scale-decr.target",
+    "targets/r_hand_petite.target": f"{MH_BASE_URL}/targets/armslegs/r-hand-scale-decr.target",
+    "targets/l_foot_petite.target": f"{MH_BASE_URL}/targets/armslegs/l-foot-scale-decr.target",
+    "targets/r_foot_petite.target": f"{MH_BASE_URL}/targets/armslegs/r-foot-scale-decr.target",
     "targets/breast_full_firm.target": f"{MH_BASE_URL}/targets/breast/female-young-averagemuscle-minweight-maxcup-maxfirmness.target",
     "targets/breast_point_decr.target": f"{MH_BASE_URL}/targets/breast/breast-point-decr.target",
     "targets/breast_dist_decr.target": f"{MH_BASE_URL}/targets/breast/breast-dist-decr.target",
@@ -258,23 +273,25 @@ def attach_sculpted_faceless_head(bm, neck_cut_z, head_top_z):
     loop_r = [math.hypot(v.co.x - c_loop.x, v.co.y - c_loop.y) for v in loop_verts]
     avg_neck_r = sum(loop_r) / N
 
-    h_span = max(0.215, head_top_z - neck_cut_z)
-    # Serene, level-gaze gallery porcelain faceless mannequin head profile
+    h_span = max(0.220, head_top_z - neck_cut_z)
+    # Slender East Asian swan-neck -> delicate petite V-oval faceless porcelain head (100% ZERO Adam's apple!)
+    # Notice smooth monotonic throat contour from neck_cut_z straight into soft sub-chin curve!
+    nr = min(avg_neck_r, 0.0425)
     prof_keys = [
-        (0.000, avg_neck_r, avg_neck_r * 1.00, avg_neck_r * 1.00,  0.000, 0.00),
-        (0.110, 0.0415,     0.0435,            0.0435,            -0.001, 0.00),
-        (0.205, 0.0425,     0.0475,            0.0465,            -0.003, 0.05),
-        (0.285, 0.0495,     0.0645,            0.0550,            -0.009, 0.15),
-        (0.370, 0.0585,     0.0790,            0.0665,            -0.010, 0.16),
-        (0.490, 0.0660,     0.0885,            0.0805,            -0.007, 0.09),
-        (0.615, 0.0695,     0.0915,            0.0910,            -0.002, 0.03),
-        (0.740, 0.0700,     0.0900,            0.0950,             0.002, 0.00),
-        (0.855, 0.0640,     0.0800,            0.0870,             0.005, 0.00),
-        (0.935, 0.0465,     0.0570,            0.0620,             0.005, 0.00),
-        (0.978, 0.0245,     0.0295,            0.0320,             0.005, 0.00),
-        (0.996, 0.0075,     0.0090,            0.0095,             0.005, 0.00),
+        (0.000, avg_neck_r, avg_neck_r * 0.99, avg_neck_r * 1.00,  0.000, 0.00),
+        (0.115, nr * 0.955, nr * 0.960,        nr * 0.985,         0.000, 0.00),
+        (0.215, nr * 0.975, nr * 1.030,        nr * 1.035,        -0.002, 0.04),
+        (0.295, 0.0475,     0.0605,            0.0535,            -0.007, 0.16),
+        (0.380, 0.0565,     0.0755,            0.0650,            -0.009, 0.19),
+        (0.495, 0.0645,     0.0855,            0.0790,            -0.006, 0.11),
+        (0.620, 0.0680,     0.0890,            0.0895,            -0.002, 0.04),
+        (0.745, 0.0685,     0.0875,            0.0935,             0.002, 0.00),
+        (0.858, 0.0625,     0.0785,            0.0855,             0.005, 0.00),
+        (0.935, 0.0455,     0.0555,            0.0605,             0.005, 0.00),
+        (0.978, 0.0240,     0.0290,            0.0315,             0.005, 0.00),
+        (0.996, 0.0072,     0.0088,            0.0092,             0.005, 0.00),
     ]
-    n_rings = 26
+    n_rings = 28
     ts = [0.996 * (i / float(n_rings)) for i in range(1, n_rings + 1)]
     prof = sample_profile(prof_keys, ts)
 
@@ -283,30 +300,34 @@ def attach_sculpted_faceless_head(bm, neck_cut_z, head_top_z):
 
     for ri, (tz, rx, ryf, ryb, y_off, jaw_t) in enumerate(prof):
         ring_v = []
-        blend_neck = max(0.0, 1.0 - (ri + 1) / 4.5)
+        blend_neck = max(0.0, 1.0 - (ri + 1) / 5.0)
         for j in range(N):
             ang = loop_angles[j]
             ca, sa = math.cos(ang), math.sin(ang)
             front_w = max(0.0, -sa)
-            x_mod = 1.0 - jaw_t * (front_w ** 1.6) * 0.22
+            x_mod = 1.0 - jaw_t * (front_w ** 1.55) * 0.24
             ry = ryf if sa < 0 else ryb
-            if sa < 0 and 0.26 < tz < 0.44:
-                chin_arch = math.sin(math.pi * (tz - 0.26) / 0.18)
-                ry += 0.0032 * chin_arch * (front_w ** 2.2)
+            if sa < 0 and 0.27 < tz < 0.44:
+                chin_arch = math.sin(math.pi * (tz - 0.27) / 0.17)
+                ry += 0.0026 * chin_arch * (front_w ** 2.2)
 
             px = c_loop.x + rx * x_mod * ca
             py = c_loop.y + y_off + ry * sa
             pz = neck_cut_z + tz * h_span
 
             if blend_neck > 0.0:
-                base_x = c_loop.x + loop_r[j] * ca
-                base_y = c_loop.y + loop_r[j] * sa
+                # Flatten any front-throat laryngeal protrusion on the incoming neck ring while blending!
+                r_in = loop_r[j]
+                if sa < -0.35:
+                    r_in = min(r_in, avg_neck_r * 0.985)
+                base_x = c_loop.x + r_in * ca
+                base_y = c_loop.y + r_in * sa
                 px = px * (1.0 - blend_neck) + base_x * blend_neck
                 py = py * (1.0 - blend_neck) + base_y * blend_neck
 
             nv = bm.verts.new(Vector((px, py, pz)))
             ring_v.append(nv)
-            if ri < 5:
+            if ri < 6:
                 collar_verts.add(nv)
 
         for j in range(N):
@@ -323,18 +344,19 @@ def attach_sculpted_faceless_head(bm, neck_cut_z, head_top_z):
     bm.edges.index_update()
     bm.faces.index_update()
 
+    # Generous smooth across the entire neck throat & collar zone so ZERO laryngeal bump or splice seam exists!
     collar_set = set(collar_verts)
-    for _ in range(3):
+    for _ in range(5):
         for v in list(collar_set):
             for e in v.link_edges:
                 collar_set.add(e.other_vert(v))
     w_collar = {}
     for v in collar_set:
         dz = abs(v.co.z - neck_cut_z)
-        if dz < 0.036:
-            t = 1.0 - dz / 0.036
-            w_collar[v] = t * t * (3.0 - 2.0 * t) * 0.72
-    taubin_smooth_by_vert(bm, w_collar, iterations=14, lam=0.45, mu=-0.46)
+        if dz < 0.055:
+            t = 1.0 - dz / 0.055
+            w_collar[v] = t * t * (3.0 - 2.0 * t) * 0.85
+    taubin_smooth_by_vert(bm, w_collar, iterations=22, lam=0.46, mu=-0.45)
 
 
 def measure_exact_torso_slices(body_obj, y_min, y_max, steps=38, sectors=36):
@@ -411,21 +433,39 @@ def build(mh_dir, out_glb, out_coll):
         os.path.join(tdir, "nipple_size_decr.target")
     )
 
+    # 100% East Asian young female slender high-fashion proportions (delicate bone frame, swan neck, soft curves!)
     morphs = [
-        ("female_young_slim.target", 0.54),
-        ("female_young_avg.target", 0.22),
-        ("female_young_toned.target", 0.24),
-        ("female_ideal.target", 0.78),
-        ("caucasian_female.target", 0.45),
-        ("asian_female.target", 0.55),
-        # Soft, naturally rounded couture porcelain bust (ZERO pointy cone!)
-        ("breast_full_firm.target", 0.34),
-        ("breast_point_decr.target", 0.96),
-        ("breast_dist_decr.target", 0.24),
-        ("nipple_point_decr.target", 0.72),
-        ("nipple_size_decr.target", 0.72),
-        ("buttocks_incr.target", 0.48),
-        ("hip_horiz_incr.target", 0.20),
+        ("female_young_slim.target", 0.55),
+        ("female_young_delicate.target", 0.35),
+        ("female_young_avg.target", 0.10),
+        ("female_ideal.target", 0.76),
+        ("asian_female.target", 1.00),
+        # Slender swan neck (zero throat bulk/Adam's apple) & petite refined East Asian frame
+        ("neck_slim_x.target", 0.24),
+        ("neck_slim_z.target", 0.34),
+        ("neck_long.target", 0.20),
+        ("m_neck_circ_decr.target", 0.42),
+        ("m_shoulder_decr.target", 0.34),
+        ("torso_narrow.target", 0.22),
+        ("m_underbust_decr.target", 0.32),
+        ("m_waist_decr.target", 0.36),
+        ("m_upperarm_decr.target", 0.26),
+        ("m_wrist_decr.target", 0.36),
+        ("l_hand_petite.target", 0.22),
+        ("r_hand_petite.target", 0.22),
+        ("m_calf_decr.target", 0.24),
+        ("m_ankle_decr.target", 0.36),
+        ("l_foot_petite.target", 0.28),
+        ("r_foot_petite.target", 0.28),
+        # Natural softly rounded East Asian teardrop bust (ZERO pointy cone!)
+        ("breast_full_firm.target", 0.26),
+        ("breast_point_decr.target", 1.00),
+        ("breast_dist_decr.target", 0.28),
+        ("nipple_point_decr.target", 0.78),
+        ("nipple_size_decr.target", 0.78),
+        # Graceful lifted peach glutes & delicate East Asian hip curve
+        ("buttocks_incr.target", 0.36),
+        ("hip_horiz_incr.target", 0.12),
     ]
     for fn, w in morphs:
         apply_target(verts, os.path.join(tdir, fn), w)
@@ -557,9 +597,10 @@ def build(mh_dir, out_glb, out_coll):
     # --- STEP A & B: SMOOTH PORCELAIN BUST + PLANAR-SPLICED SEAMLESS FACELESS HEAD ---
     nip_vg_idx = body_obj.vertex_groups["_NIPPLE"].index
     z_top_raw = max(v.co.z for v in body_obj.data.vertices)
+    # Slice lower-mid neck cleanly right above clavicle base so the ENTIRE swan neck throat is mathematically smooth (ZERO Adam's apple!)
     neck1_h, _ = posed_joints["neck01"]
     neck2_h, _ = posed_joints["neck02"]
-    neck_cut_z = neck1_h.z * 0.35 + neck2_h.z * 0.65 - 0.006
+    neck_cut_z = neck1_h.z * 0.55 + neck2_h.z * 0.45 - 0.004
 
     bm = bmesh.new()
     bm.from_mesh(body_obj.data)
@@ -677,29 +718,28 @@ def build(mh_dir, out_glb, out_coll):
         n = v.normal
         d_nrm = 0.0
 
-        # 1. Suprasternal notch + SCM neck V-tendons + crisp clavicles + supraclavicular hollow
-        if p.y < 0.02 and (sternal_notch.z - 0.06 < p.z < neck_t.z + 0.05) and abs(p.x) < 0.19:
-            ds = (p - sternal_notch).length
-            if ds < 0.036:
-                d_nrm -= 0.0029 * math.exp(-((ds / 0.016) ** 2)) * max(0.0, -n.y)
+        # 1. Delicate East Asian clavicles & subtle suprasternal hollow (NO anterior throat/Adam's apple ridge!)
+        if p.y < 0.02 and (sternal_notch.z - 0.05 < p.z < neck_t.z + 0.02) and abs(p.x) < 0.18:
+            # Gentle feminine suprasternal dimple strictly at collarbone base (zero upward windpipe ridge)
+            ds = (p - (sternal_notch + Vector((0.0, 0.0, -0.005)))).length
+            if ds < 0.028 and p.z < sternal_notch.z + 0.012:
+                d_nrm -= 0.0017 * math.exp(-((ds / 0.013) ** 2)) * max(0.0, -n.y)
 
             for s_sign, sh_h in [(1, sh_L_h), (-1, sh_R_h)]:
-                c_start = Vector((s_sign * 0.020, sternal_notch.y - 0.002, sternal_notch.z + 0.006))
-                c_end = Vector((sh_h.x * 0.92, sh_h.y - 0.022, sh_h.z + 0.044))
+                # Slender refined East Asian collarbone sweeping gracefully toward shoulder
+                c_start = Vector((s_sign * 0.020, sternal_notch.y - 0.002, sternal_notch.z + 0.003))
+                c_end = Vector((sh_h.x * 0.91, sh_h.y - 0.020, sh_h.z + 0.042))
                 dist_c, tc, proj_c = seg_dist_t(p, c_start, c_end)
-                env_t = math.sin(tc * math.pi) ** 0.55
-                if dist_c < 0.026 and n.y < -0.15:
-                    d_nrm += 0.0026 * math.exp(-((dist_c / 0.0105) ** 2)) * env_t * max(0.0, -n.y)
-                hollow_c = proj_c + Vector((0.0, 0.008, 0.018))
+                env_t = math.sin(tc * math.pi) ** 0.60
+                if dist_c < 0.024 and n.y < -0.15:
+                    d_nrm += 0.0021 * math.exp(-((dist_c / 0.0095) ** 2)) * env_t * max(0.0, -n.y)
+                hollow_c = proj_c + Vector((0.0, 0.007, 0.016))
                 dh = (p - hollow_c).length
-                if 0.15 < tc < 0.80 and dh < 0.026 and n.y < -0.05:
-                    d_nrm -= 0.0023 * math.exp(-((dh / 0.013) ** 2)) * math.sin(tc * math.pi)
+                if 0.18 < tc < 0.80 and dh < 0.024 and n.y < -0.05:
+                    d_nrm -= 0.0018 * math.exp(-((dh / 0.012) ** 2)) * math.sin(tc * math.pi)
 
-                scm_start = Vector((s_sign * 0.012, sternal_notch.y + 0.004, sternal_notch.z + 0.008))
-                scm_end = Vector((s_sign * 0.045, neck_t.y + 0.018, neck_t.z + 0.040))
-                dist_scm, t_scm, _ = seg_dist_t(p, scm_start, scm_end)
-                if dist_scm < 0.020 and n.y < -0.05:
-                    d_nrm += 0.0015 * math.exp(-((dist_scm / 0.0085) ** 2)) * math.sin(t_scm * math.pi)
+        # 1b. Explicit silky feminine throat smoothing pass (guarantee ZERO Adam's apple bump!)
+        # Handled right after displacement loop via dedicated throat Taubin smooth.
 
         # 2. Spinal furrow + Scapula medial wings + Sacral Venus dimples
         if p.y > 0.02 and (sp5_h.z - 0.04 < p.z < neck_h.z + 0.02) and abs(p.x) < 0.18:
@@ -804,6 +844,18 @@ def build(mh_dir, out_glb, out_coll):
 
     for v, new_p in disps.items():
         v.co = new_p
+
+    # Final silky swan-neck anterior throat relaxation: erases ANY residual Adam's apple / larynx bump!
+    throat_w = {}
+    for v in bm.verts:
+        p = v.co
+        if (sternal_notch.z + 0.006 < p.z < neck_t.z + 0.085) and p.y < 0.015 and abs(p.x) < 0.052:
+            fz = math.sin(math.pi * max(0.0, min(1.0, (p.z - (sternal_notch.z + 0.006)) / ((neck_t.z + 0.085) - (sternal_notch.z + 0.006)))))
+            fx = max(0.0, 1.0 - (abs(p.x) / 0.052) ** 2)
+            w = (fz ** 0.55) * fx * 0.90
+            if w > 0.01:
+                throat_w[v] = w
+    taubin_smooth_by_vert(bm, throat_w, iterations=20, lam=0.48, mu=-0.42)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(body_obj.data)

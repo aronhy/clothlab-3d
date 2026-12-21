@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=12';
 import { createFabricLibrary } from './textures.js?v=14';
-import { GARMENT_PRESETS } from './garments.js?v=34';
+import { GARMENT_PRESETS } from './garments.js?v=36';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=32';
@@ -15,7 +15,7 @@ import {
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=33';
+} from './character-creator.js?v=35';
 import { VrmAvatarController } from './vrm-avatar.js?v=32';
 
 const canvas = document.getElementById('viewport');
@@ -471,7 +471,7 @@ async function loadAvatarAssets() {
 }
 
 async function loadFemaleMannequin() {
-  const v = '?v=34';
+  const v = '?v=35';
   const [collData, gltf] = await Promise.all([
     fetch(`./assets/colliders_female.json${v}`, { cache: 'no-store' }).then((r) => r.json()),
     loader.loadAsync(`./assets/mannequin_female.glb${v}`),
@@ -585,14 +585,31 @@ function buildBowMesh(scale = 0.82) {
   return g;
 }
 
-function buildStrapMesh(startArr, endArr, midZ = 0.028) {
+function buildStrapMesh(startArr, endArr, midZ = 0.028, napeArr = null) {
   const s = new THREE.Vector3(...startArr);
   const e = new THREE.Vector3(...endArr);
-  const mid = s.clone().lerp(e, 0.5);
-  mid.y += 0.016; mid.z += midZ;
-  const curve = new THREE.QuadraticBezierCurve3(s, mid, e);
+  let curve;
+  if (napeArr) {
+    const nape = new THREE.Vector3(...napeArr);
+    const sideSign = e.x >= 0 ? 1 : -1;
+    const clav = new THREE.Vector3(
+      s.x * 0.68 + e.x * 0.32,
+      s.y * 0.42 + e.y * 0.58 + 0.014,
+      Math.max(s.z * 0.58 + e.z * 0.42 + midZ * 0.45, 0.036),
+    );
+    const rearSide = new THREE.Vector3(
+      sideSign * Math.abs(e.x) * 0.72,
+      (e.y + nape.y) * 0.5 + 0.002,
+      e.z * 0.28 + nape.z * 0.72 - 0.008,
+    );
+    curve = new THREE.CatmullRomCurve3([s, clav, e, rearSide, nape]);
+  } else {
+    const mid = s.clone().lerp(e, 0.5);
+    mid.y += 0.016; mid.z += midZ;
+    curve = new THREE.QuadraticBezierCurve3(s, mid, e);
+  }
   const mat = new THREE.MeshPhysicalMaterial({ color: 0x15161b, roughness: 0.32, metalness: 0.10 });
-  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, 14, 0.0036, 6, false), mat);
+  const m = new THREE.Mesh(new THREE.TubeGeometry(curve, napeArr ? 28 : 14, 0.0033, 8, false), mat);
   m.castShadow = true;
   return { mesh: m };
 }
@@ -642,13 +659,13 @@ function rebuildRings() {
 
     const strapMeshes = [];
     if (f.strapTarget && f.anchor) {
-      const sObj = buildStrapMesh(f.anchor, f.strapTarget, 0.032);
+      const sObj = buildStrapMesh(f.anchor, f.strapTarget, 0.028, f.strapNape || null);
       ringGroup.add(sObj.mesh);
       strapMeshes.push(sObj.mesh);
     }
     if (f.strapPairs) {
       for (const sp of f.strapPairs) {
-        const sObj = buildStrapMesh(sp.from, sp.to, sp.midZ ?? 0.036);
+        const sObj = buildStrapMesh(sp.from, sp.to, sp.midZ ?? 0.032, sp.nape || null);
         ringGroup.add(sObj.mesh);
         strapMeshes.push(sObj.mesh);
       }
@@ -791,8 +808,8 @@ const jiggleSim = {
 };
 
 function updateHipHitZones() {
-  const cL = evalBodyDeformCPU(0.082, 0.955, -0.108, avatar);
-  const cR = evalBodyDeformCPU(-0.082, 0.955, -0.108, avatar);
+  const cL = evalBodyDeformCPU(0.078, 0.948, -0.102, avatar);
+  const cR = evalBodyDeformCPU(-0.078, 0.948, -0.102, avatar);
   const scale = avatar.height * (0.92 + 0.14 * avatar.hips);
   hipHitL.position.set(cL.x, cL.y, cL.z);
   hipHitR.position.set(cR.x, cR.y, cR.z);

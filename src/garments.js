@@ -175,15 +175,16 @@ function buildLaceEnsemble(collider, fabricSpec) {
   const shRIdx = 3, shLIdx = tCols - 4;
   const shRAnchor = [tPos[shRIdx * 3], tPos[shRIdx * 3 + 1] + 0.008, tPos[shRIdx * 3 + 2] + 0.006];
   const shLAnchor = [tPos[shLIdx * 3], tPos[shLIdx * 3 + 1] + 0.008, tPos[shLIdx * 3 + 2] + 0.006];
-  const neckSideX = isMale ? 0.068 : 0.044;
-  const neckStrapY = collider.neckY + 0.008;
+  const neckSideX = isMale ? 0.068 : 0.056;
+  const neckStrapY = collider.neckY + 0.028;
+  const napeY = collider.neckY + 0.024;
   const shawl = new ClothPiece({
     id: 'shawl', geometry: tGeom, material: fabricSpec.makeMaterial(),
     structuralPairs: tStruct, bendPairs: tBend,
     thickness: 0.009, drag: 0.024, friction: 0.50, density: fabricSpec.density * 0.90, selfCollide: true,
     fasteners: [
-      { id: 'shawl_right', label: '左肩系带', side: 'right', anchor: shRAnchor, strapTarget: [-neckSideX, neckStrapY, -0.028], members: [{ idx: shRIdx, offset: [0, -0.008, -0.006] }, { idx: 0, offset: [tPos[0] - shRAnchor[0], tPos[1] - shRAnchor[1], tPos[2] - shRAnchor[2]] }], bowAnchor: shRAnchor, bowIdx: shRIdx, bowScale: 0.72 },
-      { id: 'shawl_left', label: '右肩系带', side: 'left', anchor: shLAnchor, strapTarget: [neckSideX, neckStrapY, -0.028], members: [{ idx: shLIdx, offset: [0, -0.008, -0.006] }, { idx: tCols - 1, offset: [tPos[(tCols - 1) * 3] - shLAnchor[0], tPos[(tCols - 1) * 3 + 1] - shLAnchor[1], tPos[(tCols - 1) * 3 + 2] - shLAnchor[2]] }], bowAnchor: shLAnchor, bowIdx: shLIdx, bowScale: 0.72 },
+      { id: 'shawl_right', label: '左肩系带', side: 'right', anchor: shRAnchor, strapTarget: [-neckSideX, neckStrapY, -0.020], strapNape: [0.0, napeY, -0.073], members: [{ idx: shRIdx, offset: [0, -0.008, -0.006] }, { idx: 0, offset: [tPos[0] - shRAnchor[0], tPos[1] - shRAnchor[1], tPos[2] - shRAnchor[2]] }], bowAnchor: shRAnchor, bowIdx: shRIdx, bowScale: 0.72 },
+      { id: 'shawl_left', label: '右肩系带', side: 'left', anchor: shLAnchor, strapTarget: [neckSideX, neckStrapY, -0.020], strapNape: [0.0, napeY, -0.073], members: [{ idx: shLIdx, offset: [0, -0.008, -0.006] }, { idx: tCols - 1, offset: [tPos[(tCols - 1) * 3] - shLAnchor[0], tPos[(tCols - 1) * 3 + 1] - shLAnchor[1], tPos[(tCols - 1) * 3 + 2] - shLAnchor[2]] }], bowAnchor: shLAnchor, bowIdx: shLIdx, bowScale: 0.72 },
     ],
   });
   pieces.push(shawl);
@@ -272,7 +273,7 @@ function buildPleatedSarong(collider, fabricSpec) {
     id: 'sarong_top', geometry: tGeom, material: fabricSpec.makeMaterial(),
     structuralPairs: tS, bendPairs: tB, thickness: 0.0085, drag: 0.024, friction: 0.52, density: fabricSpec.density * 0.9, selfCollide: true,
     fasteners: [
-      { id: 'sarong_sh', label: '单肩绑结', side: 'left', anchor: shA, strapTarget: [isMale ? 0.068 : 0.044, collider.neckY + 0.008, -0.028], members: [{ idx: shIdx, offset: [0, -0.006, -0.006] }, { idx: tc - 1, offset: [tPos[(tc - 1) * 3] - shA[0], tPos[(tc - 1) * 3 + 1] - shA[1], tPos[(tc - 1) * 3 + 2] - shA[2]] }, { idx: midTopIdx, offset: [tPos[midTopIdx * 3] - shA[0], tPos[midTopIdx * 3 + 1] - shA[1], tPos[midTopIdx * 3 + 2] - shA[2]] }, { idx: 0, offset: [tPos[0] - shA[0], tPos[1] - shA[1], tPos[2] - shA[2]] }], bowAnchor: shA, bowIdx: shIdx, bowScale: 0.76 },
+      { id: 'sarong_sh', label: '单肩绑结', side: 'left', anchor: shA, strapTarget: [isMale ? 0.068 : 0.056, collider.neckY + 0.028, -0.020], strapNape: [0.0, collider.neckY + 0.024, -0.073], members: [{ idx: shIdx, offset: [0, -0.006, -0.006] }, { idx: tc - 1, offset: [tPos[(tc - 1) * 3] - shA[0], tPos[(tc - 1) * 3 + 1] - shA[1], tPos[(tc - 1) * 3 + 2] - shA[2]] }, { idx: midTopIdx, offset: [tPos[midTopIdx * 3] - shA[0], tPos[midTopIdx * 3 + 1] - shA[1], tPos[midTopIdx * 3 + 2] - shA[2]] }, { idx: 0, offset: [tPos[0] - shA[0], tPos[1] - shA[1], tPos[2] - shA[2]] }], bowAnchor: shA, bowIdx: shIdx, bowScale: 0.76 },
     ],
   });
   pieces.push(top);
@@ -316,7 +317,7 @@ function buildHalterDress(collider, fabricSpec) {
   const nA = [0, (pos[nL * 3 + 1] + pos[nR * 3 + 1]) * 0.5 + 0.018, (pos[nL * 3 + 2] + pos[nR * 3 + 2]) * 0.5 + 0.014];
   const rA = [pos[wR * 3], pos[wR * 3 + 1], pos[wR * 3 + 2]];
   const lA = [pos[wL * 3], pos[wL * 3 + 1], pos[wL * 3 + 2]];
-  const nSideX = isMale ? 0.068 : 0.044;
+  const nSideX = isMale ? 0.068 : 0.056;
 
   const dress = new ClothPiece({
     id: 'halter_dress', geometry: geom, material: fabricSpec.makeMaterial(),
@@ -324,8 +325,8 @@ function buildHalterDress(collider, fabricSpec) {
     thickness: 0.0085, drag: 0.026, friction: 0.50, density: fabricSpec.density, selfCollide: true,
     fasteners: [
       { id: 'dress_neck', label: '挂脖领扣', side: 'center', anchor: nA, strapPairs: [
-        { from: [pos[nL * 3], pos[nL * 3 + 1], pos[nL * 3 + 2] + 0.008], to: [-nSideX, collider.neckY + 0.006, -0.026], midZ: 0.032 },
-        { from: [pos[nR * 3], pos[nR * 3 + 1], pos[nR * 3 + 2] + 0.008], to: [nSideX, collider.neckY + 0.006, -0.026], midZ: 0.032 },
+        { from: [pos[nL * 3], pos[nL * 3 + 1], pos[nL * 3 + 2] + 0.008], to: [-nSideX, collider.neckY + 0.028, -0.020], nape: [0.0, collider.neckY + 0.024, -0.073], midZ: 0.028 },
+        { from: [pos[nR * 3], pos[nR * 3 + 1], pos[nR * 3 + 2] + 0.008], to: [nSideX, collider.neckY + 0.028, -0.020], nape: [0.0, collider.neckY + 0.024, -0.073], midZ: 0.028 },
       ], members: [{ idx: nL, offset: [pos[nL * 3] - nA[0], pos[nL * 3 + 1] - nA[1], pos[nL * 3 + 2] - nA[2]] }, { idx: nR, offset: [pos[nR * 3] - nA[0], pos[nR * 3 + 1] - nA[1], pos[nR * 3 + 2] - nA[2]] }], bowAnchor: nA, bowIdx: -1, bowScale: 0.78 },
       { id: 'dress_right', label: '左侧腰绑带', side: 'right', anchor: rA, members: [{ idx: wR, offset: [0, 0, 0] }, { idx: wR + cols, offset: [pos[(wR + cols) * 3] - rA[0], pos[(wR + cols) * 3 + 1] - rA[1], pos[(wR + cols) * 3 + 2] - rA[2]] }], bowAnchor: rA, bowIdx: wR, bowScale: 0.84 },
       { id: 'dress_left', label: '右侧腰绑带', side: 'left', anchor: lA, members: [{ idx: wL, offset: [0, 0, 0] }, { idx: wL + cols, offset: [pos[(wL + cols) * 3] - lA[0], pos[(wL + cols) * 3 + 1] - lA[1], pos[(wL + cols) * 3 + 2] - lA[2]] }], bowAnchor: lA, bowIdx: wL, bowScale: 0.84 },
