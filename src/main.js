@@ -2094,7 +2094,17 @@ for (const g of GARMENT_PRESETS) {
   b.addEventListener('click', () => { audio.unlock(); loadGarment(g.id, state.fabricId, true); });
   garmentButtonsEl.appendChild(b);
 
-  const rb = document.createElement('button'); rb.className = 'rail-garment-btn'; rb.dataset.garment = g.id; rb.textContent = tGarment(g.id); rb.title = tGarment(g.id);
+  const rb = document.createElement('button');
+  rb.className = 'rail-garment-card';
+  rb.dataset.garment = g.id;
+  rb.title = tGarment(g.id);
+  rb.setAttribute('aria-label', tGarment(g.id));
+  const img = document.createElement('img');
+  img.src = `./assets/thumbs/${g.id}.jpg?v=48`;
+  img.alt = tGarment(g.id);
+  img.loading = 'eager';
+  img.decoding = 'async';
+  rb.appendChild(img);
   rb.addEventListener('click', () => { audio.unlock(); loadGarment(g.id, state.fabricId, true); });
   railGarmentsEl.appendChild(rb);
 }
@@ -2116,10 +2126,15 @@ for (const [id, spec] of Object.entries(fabricLib)) {
 }
 
 function refreshGarmentButtonLabels() {
-  document.querySelectorAll('#garmentButtons .btn, #railGarments .rail-garment-btn').forEach((b) => {
-    const label = tGarment(b.dataset.garment);
-    b.textContent = label;
-    if (b.classList.contains('rail-garment-btn')) b.title = label;
+  document.querySelectorAll('#garmentButtons .btn').forEach((b) => {
+    b.textContent = tGarment(b.dataset.garment);
+  });
+  document.querySelectorAll('#railGarments .rail-garment-card').forEach((card) => {
+    const label = tGarment(card.dataset.garment);
+    card.title = label;
+    card.setAttribute('aria-label', label);
+    const img = card.querySelector('img');
+    if (img) img.alt = label;
   });
 }
 
@@ -2180,7 +2195,7 @@ window.addEventListener('languagechange', () => {
 });
 
 function syncUIButtons() {
-  document.querySelectorAll('#garmentButtons .btn, #railGarments .rail-garment-btn').forEach((b) => b.classList.toggle('active', b.dataset.garment === state.garmentId));
+  document.querySelectorAll('#garmentButtons .btn, #railGarments .rail-garment-card').forEach((b) => b.classList.toggle('active', b.dataset.garment === state.garmentId));
   document.querySelectorAll('#fabricButtons .chip, #railFabrics .fabric-pearl').forEach((c) => c.classList.toggle('active', c.dataset.fabric === state.fabricId));
   document.querySelectorAll('#modeButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
   document.querySelectorAll('#toolDock .dock-btn').forEach((b) => {
