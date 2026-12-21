@@ -10,12 +10,19 @@ import * as THREE from 'three';
  */
 
 export const SKIN_FINISHES = {
-  porcelain:  { labelKey: 'skinPorcelain',  color: 0xeff2f6, roughness: 0.22, metalness: 0.0,  clearcoat: 0.30, clearcoatRoughness: 0.16, sheen: 0.14, blushAlpha: 0.0,  swatch: '#eff2f6' },
-  ivory:      { labelKey: 'skinIvory',      color: 0xf4e4d6, roughness: 0.38, metalness: 0.0,  clearcoat: 0.12, clearcoatRoughness: 0.30, sheen: 0.26, blushAlpha: 0.24, swatch: '#f4e4d6' },
-  peach:      { labelKey: 'skinPeach',      color: 0xf2d3c4, roughness: 0.42, metalness: 0.0,  clearcoat: 0.10, clearcoatRoughness: 0.34, sheen: 0.30, blushAlpha: 0.36, swatch: '#f2d3c4' },
-  alabaster:  { labelKey: 'skinAlabaster',  color: 0xe6e4df, roughness: 0.72, metalness: 0.0,  clearcoat: 0.0,  clearcoatRoughness: 0.50, sheen: 0.10, blushAlpha: 0.0,  swatch: '#dedbd4' },
-  obsidian:   { labelKey: 'skinObsidian',   color: 0x1e2128, roughness: 0.18, metalness: 0.18, clearcoat: 0.65, clearcoatRoughness: 0.12, sheen: 0.12, blushAlpha: 0.0,  swatch: '#232730' },
-  champagne:  { labelKey: 'skinChampagne',  color: 0xd6bfa2, roughness: 0.28, metalness: 0.62, clearcoat: 0.28, clearcoatRoughness: 0.20, sheen: 0.16, blushAlpha: 0.0,  swatch: '#cfb493' },
+  porcelain:  { labelKey: 'skinPorcelain',  color: 0xf0f3f7, roughness: 0.24, metalness: 0.0,  clearcoat: 0.34, clearcoatRoughness: 0.15, sheen: 0.14, sheenRoughness: 0.45, sheenColor: 0xffffff, envMapIntensity: 0.42, blushAlpha: 0.0,  swatch: 'radial-gradient(circle at 35% 30%, #ffffff 0%, #eef2f7 60%, #cfd8e3 100%)' },
+  fair:       { labelKey: 'skinFair',       color: 0xf7e4da, roughness: 0.47, metalness: 0.0,  clearcoat: 0.08, clearcoatRoughness: 0.42, sheen: 0.36, sheenRoughness: 0.56, sheenColor: 0xffd2c9, envMapIntensity: 0.24, blushAlpha: 0.28, swatch: 'radial-gradient(circle at 35% 30%, #fff3ec 0%, #f5dfd3 62%, #dfb9a7 100%)' },
+  ivory:      { labelKey: 'skinIvory',      color: 0xf0d2bc, roughness: 0.49, metalness: 0.0,  clearcoat: 0.09, clearcoatRoughness: 0.44, sheen: 0.38, sheenRoughness: 0.56, sheenColor: 0xffc8b0, envMapIntensity: 0.24, blushAlpha: 0.30, swatch: 'radial-gradient(circle at 35% 30%, #fbe6d4 0%, #eccab1 62%, #cfa284 100%)' },
+  peach:      { labelKey: 'skinPeach',      color: 0xe9bfa4, roughness: 0.48, metalness: 0.0,  clearcoat: 0.11, clearcoatRoughness: 0.40, sheen: 0.42, sheenRoughness: 0.54, sheenColor: 0xffac94, envMapIntensity: 0.25, blushAlpha: 0.36, swatch: 'radial-gradient(circle at 35% 30%, #f7d5be 0%, #e5b597 62%, #c2896a 100%)' },
+  honey:      { labelKey: 'skinHoney',      color: 0xd59f79, roughness: 0.45, metalness: 0.0,  clearcoat: 0.14, clearcoatRoughness: 0.36, sheen: 0.42, sheenRoughness: 0.52, sheenColor: 0xf4b280, envMapIntensity: 0.28, blushAlpha: 0.22, swatch: 'radial-gradient(circle at 35% 30%, #e8bc99 0%, #d29970 62%, #a86f49 100%)' },
+  bronze:     { labelKey: 'skinBronze',     color: 0xb1724c, roughness: 0.41, metalness: 0.02, clearcoat: 0.18, clearcoatRoughness: 0.32, sheen: 0.44, sheenRoughness: 0.50, sheenColor: 0xe39966, envMapIntensity: 0.32, blushAlpha: 0.14, swatch: 'radial-gradient(circle at 35% 30%, #cb8f68 0%, #aa6b44 62%, #7c4627 100%)' },
+  cocoa:      { labelKey: 'skinCocoa',      color: 0x704531, roughness: 0.38, metalness: 0.03, clearcoat: 0.22, clearcoatRoughness: 0.28, sheen: 0.46, sheenRoughness: 0.48, sheenColor: 0xc27b52, envMapIntensity: 0.36, blushAlpha: 0.08, swatch: 'radial-gradient(circle at 35% 30%, #925f46 0%, #6b402c 62%, #472719 100%)' },
+  obsidian:   { labelKey: 'skinObsidian',   color: 0x20242c, roughness: 0.20, metalness: 0.16, clearcoat: 0.62, clearcoatRoughness: 0.14, sheen: 0.16, sheenRoughness: 0.42, sheenColor: 0x7c8ea6, envMapIntensity: 0.52, blushAlpha: 0.0,  swatch: 'radial-gradient(circle at 35% 30%, #485262 0%, #232832 62%, #0e1116 100%)' },
+};
+
+const LEGACY_SKIN_ALIAS = {
+  alabaster: 'porcelain',
+  champagne: 'honey',
 };
 
 export const IRIS_COLORS = {
@@ -53,7 +60,8 @@ export const DEFAULT_AVATAR = {
   iris: 'amber',
   lip: 'rose',
   // Body sculpting
-  height: 1.00,
+  height: 1.00,         // 0.89..1.11 -> ~150..186 cm (base 168 cm)
+  weight: 1.00,         // 0.78..1.32 -> organic soft-tissue fullness / kg
   bust: 1.00,
   waist: 1.00,
   hips: 1.00,
@@ -74,29 +82,99 @@ export const DEFAULT_AVATAR = {
 export const AVATAR_PRESETS = {
   golden: {
     labelKey: 'presetGolden',
-    height: 1.00, bust: 1.00, waist: 1.00, hips: 1.00, shoulders: 1.00, legs: 1.00,
+    height: 1.00, weight: 1.00, bust: 1.00, waist: 1.00, hips: 1.00, shoulders: 1.00, legs: 1.00,
     slimFace: 0.25, chinSharp: 0.20, cheekFull: 0.15, noseHeight: 0.35, lipFull: 0.35, browArch: 0.30,
     eyeSize: 1.00, eyeSpacing: 1.00, eyeSlant: 0.08,
   },
   hourglass: {
     labelKey: 'presetHourglass',
-    height: 1.01, bust: 1.28, waist: 0.80, hips: 1.24, shoulders: 0.96, legs: 1.02,
+    height: 1.01, weight: 1.04, bust: 1.24, waist: 0.84, hips: 1.22, shoulders: 0.97, legs: 1.02,
     slimFace: 0.45, chinSharp: 0.35, cheekFull: 0.25, noseHeight: 0.45, lipFull: 0.65, browArch: 0.55,
     eyeSize: 1.06, eyeSpacing: 0.98, eyeSlant: 0.14,
   },
   runway: {
     labelKey: 'presetRunway',
-    height: 1.08, bust: 0.88, waist: 0.88, hips: 0.94, shoulders: 1.06, legs: 1.12,
+    height: 1.06, weight: 0.94, bust: 0.92, waist: 0.92, hips: 0.95, shoulders: 1.05, legs: 1.11,
     slimFace: 0.65, chinSharp: 0.45, cheekFull: 0.05, noseHeight: 0.60, lipFull: 0.28, browArch: 0.65,
     eyeSize: 0.96, eyeSpacing: 1.04, eyeSlant: 0.18,
   },
   petite: {
     labelKey: 'presetPetite',
-    height: 0.92, bust: 1.02, waist: 0.96, hips: 1.06, shoulders: 0.92, legs: 0.95,
+    height: 0.93, weight: 0.95, bust: 1.02, waist: 0.96, hips: 1.04, shoulders: 0.93, legs: 0.96,
     slimFace: 0.10, chinSharp: 0.05, cheekFull: 0.55, noseHeight: 0.20, lipFull: 0.45, browArch: 0.12,
     eyeSize: 1.18, eyeSpacing: 1.02, eyeSlant: -0.02,
   },
+  curvy: {
+    labelKey: 'presetCurvy',
+    height: 0.99, weight: 1.18, bust: 1.16, waist: 1.06, hips: 1.18, shoulders: 1.01, legs: 0.98,
+    slimFace: 0.12, chinSharp: 0.10, cheekFull: 0.48, noseHeight: 0.30, lipFull: 0.58, browArch: 0.28,
+    eyeSize: 1.05, eyeSpacing: 1.00, eyeSlant: 0.06,
+  },
+  athletic: {
+    labelKey: 'presetAthletic',
+    height: 1.03, weight: 1.04, bust: 0.98, waist: 0.96, hips: 1.08, shoulders: 1.07, legs: 1.05,
+    slimFace: 0.42, chinSharp: 0.34, cheekFull: 0.12, noseHeight: 0.46, lipFull: 0.34, browArch: 0.42,
+    eyeSize: 1.00, eyeSpacing: 1.02, eyeSlant: 0.10,
+  },
 };
+
+export const BASE_HEIGHT_CM = 168;
+
+/**
+ * Compute coherent real-world Asian fashion model measurements from the active body morph parameters.
+ * Default golden mannequin (height=1.0, weight=1.0, bust/waist/hips=1.0) -> 168 cm · 49.5 kg · 86-60-90 cm (C).
+ */
+export function computeBodyMetrics(p) {
+  const h = p.height || 1.0;
+  const w = p.weight || 1.0;
+  const bust = p.bust || 1.0;
+  const waist = p.waist || 1.0;
+  const hips = p.hips || 1.0;
+  const shoulders = p.shoulders || 1.0;
+  const legs = p.legs || 1.0;
+
+  const heightCm = Math.round(h * BASE_HEIGHT_CM);
+  const hScale = Math.pow(h, 0.55);
+  const wDelta = w - 1.0;
+
+  const bustCm = Math.round(86 * hScale * (1 + wDelta * 0.32) * (1 + (bust - 1.0) * 0.38));
+  const underbustCm = Math.round(71 * hScale * (1 + wDelta * 0.30) * (1 + (waist - 1.0) * 0.14));
+  const waistCm = Math.round(60 * hScale * (1 + wDelta * 0.42) * (1 + (waist - 1.0) * 0.46));
+  const hipsCm = Math.round(90 * hScale * (1 + wDelta * 0.38) * (1 + (hips - 1.0) * 0.42));
+  const shoulderCm = Math.round(38 * hScale * (1 + wDelta * 0.12) * (1 + (shoulders - 1.0) * 0.42));
+  const legCm = Math.round(heightCm * (0.478 + (legs - 1.0) * 0.24));
+
+  const diff = bustCm - underbustCm;
+  let cup = 'A';
+  if (diff < 9.5) cup = 'AA';
+  else if (diff < 12.0) cup = 'A';
+  else if (diff < 14.5) cup = 'B';
+  else if (diff < 17.0) cup = 'C';
+  else if (diff < 19.5) cup = 'D';
+  else if (diff < 22.0) cup = 'E';
+  else if (diff < 24.5) cup = 'F';
+  else cup = 'G';
+
+  const shapeMass = 1.0 + (bust - 1.0) * 0.11 + (waist - 1.0) * 0.18 + (hips - 1.0) * 0.20 + (shoulders - 1.0) * 0.06;
+  const weightKg = Math.round(50.5 * Math.pow(h, 1.85) * Math.pow(w, 1.18) * Math.max(0.78, shapeMass) * 10) / 10;
+  const hM = heightCm / 100;
+  const bmi = Math.round((weightKg / (hM * hM)) * 10) / 10;
+  const whr = (waistCm / Math.max(1, hipsCm)).toFixed(2);
+
+  return {
+    heightCm,
+    weightKg,
+    bmi,
+    bustCm,
+    underbustCm,
+    cup,
+    waistCm,
+    hipsCm,
+    shoulderCm,
+    legCm,
+    whr,
+  };
+}
 
 const STORAGE_KEY = 'clothlab_avatar_v1';
 
@@ -107,6 +185,7 @@ const STORAGE_KEY = 'clothlab_avatar_v1';
 export function evalBodyDeformCPU(x, y, z, p, out = { x: 0, y: 0, z: 0 }) {
   const legScale = p.legs;
   const height = p.height;
+  const weight = (p.weight ?? 1.0) - 1.0;
   const bust = p.bust - 1.0;
   const waist = p.waist - 1.0;
   const hips = p.hips - 1.0;
@@ -125,6 +204,50 @@ export function evalBodyDeformCPU(x, y, z, p, out = { x: 0, y: 0, z: 0 }) {
 
   let nx = x;
   let nz = z;
+
+  // 1b. Organic full-body weight / soft-tissue fullness (torso, belly, glutes, thighs, calves, upper arms; protects head/neck/ankles/hands!)
+  if (Math.abs(weight) > 0.0005) {
+    const ss = (e0, e1, v) => {
+      const t = Math.max(0.0, Math.min(1.0, (v - e0) / (e1 - e0)));
+      return t * t * (3.0 - 2.0 * t);
+    };
+    const torsoBand = ss(0.84, 0.96, y) * (1.0 - ss(1.38, 1.49, y));
+    const armSplitX = 0.245 + (0.175 - 0.245) * Math.max(0.0, Math.min(1.0, (y - 0.95) / 0.42));
+    const torsoMask = 1.0 - ss(armSplitX - 0.025, armSplitX + 0.035, Math.abs(x));
+    const bellyFocus = Math.exp(-(((y - 1.06) / 0.16) ** 2));
+    const torsoW = torsoBand * torsoMask;
+    nx *= 1.0 + weight * (0.20 + 0.06 * bellyFocus) * torsoW;
+    nz *= 1.0 + weight * ((z > 0.0 ? 0.24 : 0.22) + 0.08 * bellyFocus) * torsoW;
+
+    // Gentle outward arm clearance + subtle upper-arm fullness (protects wrists/hands below y=0.92)
+    const armMask = (1.0 - torsoMask) * ss(0.84, 1.04, y) * (1.0 - ss(1.42, 1.50, y));
+    if (armMask > 0.001) {
+      const sgn = x >= 0.0 ? 1.0 : -1.0;
+      const at = Math.max(0.0, Math.min(1.0, (y - 0.88) / 0.50));
+      const armCx = sgn * (0.34 + (0.17 - 0.34) * at);
+      const armCz = 0.11 + (-0.025 - 0.11) * at;
+      const upperArmEnv = ss(0.95, 1.24, y);
+      nx = armCx + (nx - armCx) * (1.0 + weight * 0.22 * upperArmEnv * armMask) + sgn * weight * 0.022 * armMask;
+      nz = armCz + (nz - armCz) * (1.0 + weight * 0.22 * upperArmEnv * armMask);
+    }
+
+    // Thighs & calves expand radially around each leg's bone axis so ankles stay planted and inner thighs stay natural
+    const legBand = ss(0.11, 0.24, y) * (1.0 - ss(0.85, 0.95, y));
+    if (legBand > 0.001) {
+      const sgn = x >= 0.0 ? 1.0 : -1.0;
+      const lt = Math.max(0.0, Math.min(1.0, (y - 0.15) / 0.72));
+      const legCx = sgn * (0.124 + (0.090 - 0.124) * lt);
+      const legCz = -0.012;
+      const thighFocus = 0.55 + 0.45 * ss(0.42, 0.78, y);
+      const scaleL = 1.0 + weight * 0.24 * thighFocus * legBand;
+      let lx = legCx + (nx - legCx) * scaleL;
+      // Keep inner-thigh vertices strictly on their side of the midline (prevent left/right crossover!)
+      if (sgn > 0.0) lx = Math.max(0.003, lx);
+      else lx = Math.min(-0.003, lx);
+      nx = lx;
+      nz = legCz + (nz - legCz) * scaleL;
+    }
+  }
 
   // 2. Hips / Glutes envelope around y=0.953
   const hipEnv = Math.exp(-(((y - 0.952) / 0.115) ** 2));
@@ -208,8 +331,26 @@ export function applyAvatarToCollider(baseData, p, collider) {
     const b = evalBodyDeformCPU(cap.b[0], cap.b[1], cap.b[2], p, { x: 0, y: 0, z: 0 });
     const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
     const lenSq = abx * abx + aby * aby + abz * abz;
-    const rScaleA = p.height;
-    const rScaleB = p.height;
+    const wDelta = (p.weight ?? 1.0) - 1.0;
+    const ss = (e0, e1, v) => {
+      const t = Math.max(0.0, Math.min(1.0, (v - e0) / (e1 - e0)));
+      return t * t * (3.0 - 2.0 * t);
+    };
+    const capRadMul = (name, y) => {
+      if (Math.abs(wDelta) < 0.0005) return 1.0;
+      if (name.startsWith('leg_')) {
+        const legBand = ss(0.11, 0.24, y) * (1.0 - ss(0.85, 0.95, y));
+        const thighFocus = 0.55 + 0.45 * ss(0.42, 0.78, y);
+        return 1.0 + wDelta * 0.24 * thighFocus * legBand;
+      }
+      if (name.startsWith('arm_')) {
+        const armEnv = ss(0.95, 1.24, y) * (1.0 - ss(1.42, 1.50, y));
+        return 1.0 + wDelta * 0.22 * armEnv;
+      }
+      return 1.0;
+    };
+    const rScaleA = p.height * capRadMul(cap.name || '', cap.a[1]);
+    const rScaleB = p.height * capRadMul(cap.name || '', cap.b[1]);
     return {
       name: cap.name,
       ax: a.x, ay: a.y, az: a.z,
@@ -233,6 +374,7 @@ export function applyAvatarToCollider(baseData, p, collider) {
 
 const GLSL_DEFORM_FUNC = /* glsl */ `
 uniform float uHeight;
+uniform float uWeight;
 uniform float uBust;
 uniform float uWaist;
 uniform float uHips;
@@ -330,6 +472,41 @@ vec3 clDeformPos(vec3 pos) {
 
   float nx = x;
   float nz = z;
+
+  float wDelta = uWeight - 1.0;
+  if (abs(wDelta) > 0.0005) {
+    float torsoBand = smoothstep(0.84, 0.96, y) * (1.0 - smoothstep(1.38, 1.49, y));
+    float armSplitX = mix(0.245, 0.175, clamp((y - 0.95) / 0.42, 0.0, 1.0));
+    float torsoMask = 1.0 - smoothstep(armSplitX - 0.025, armSplitX + 0.035, abs(x));
+    float bellyFocus = exp(-pow((y - 1.06) / 0.16, 2.0));
+    float torsoW = torsoBand * torsoMask;
+    nx *= 1.0 + wDelta * (0.20 + 0.06 * bellyFocus) * torsoW;
+    nz *= 1.0 + wDelta * ((z > 0.0 ? 0.24 : 0.22) + 0.08 * bellyFocus) * torsoW;
+
+    float armMask = (1.0 - torsoMask) * smoothstep(0.84, 1.04, y) * (1.0 - smoothstep(1.42, 1.50, y));
+    if (armMask > 0.001) {
+      float sgnA = x >= 0.0 ? 1.0 : -1.0;
+      float at = clamp((y - 0.88) / 0.50, 0.0, 1.0);
+      float armCx = sgnA * mix(0.34, 0.17, at);
+      float armCz = mix(0.11, -0.025, at);
+      float upperArmEnv = smoothstep(0.95, 1.24, y);
+      nx = armCx + (nx - armCx) * (1.0 + wDelta * 0.22 * upperArmEnv * armMask) + sgnA * wDelta * 0.022 * armMask;
+      nz = armCz + (nz - armCz) * (1.0 + wDelta * 0.22 * upperArmEnv * armMask);
+    }
+
+    float legBand = smoothstep(0.11, 0.24, y) * (1.0 - smoothstep(0.85, 0.95, y));
+    if (legBand > 0.001) {
+      float sgnL = x >= 0.0 ? 1.0 : -1.0;
+      float lt = clamp((y - 0.15) / 0.72, 0.0, 1.0);
+      float legCx = sgnL * mix(0.124, 0.090, lt);
+      float legCz = -0.012;
+      float thighFocus = 0.55 + 0.45 * smoothstep(0.42, 0.78, y);
+      float scaleL = 1.0 + wDelta * 0.24 * thighFocus * legBand;
+      float lx = legCx + (nx - legCx) * scaleL;
+      nx = sgnL > 0.0 ? max(0.003, lx) : min(-0.003, lx);
+      nz = legCz + (nz - legCz) * scaleL;
+    }
+  }
 
   float hipEnv = exp(-pow((y - 0.952) / 0.115, 2.0));
   nx *= 1.0 + (uHips - 1.0) * 0.24 * hipEnv;
@@ -438,6 +615,7 @@ export function evalSquishOffsetCPU(px, py, pz, s, out) {
  */
 export function evalRegionalSoftness(point, avatar) {
   const h = Math.max(0.85, avatar.height || 1.0);
+  const wSoft = 1.0 + Math.max(-0.22, Math.min(0.32, (avatar.weight || 1.0) - 1.0)) * 0.48;
   const legOff = ((avatar.legs || 1.0) - 1.0) * 0.42;
   const x = point.x / h;
   const y = (point.y / h) - (point.y > 0.90 * h ? legOff : legOff * Math.max(0, point.y / (0.90 * h)));
@@ -447,31 +625,32 @@ export function evalRegionalSoftness(point, avatar) {
   // Head / neck / feet / forearms / lower shins -> firm sculpted feel
   if (y > 1.47) return { softness: 0.36, kMul: 1.95, cMul: 1.75, radius: 0.062 };
   if (y < 0.46) return { softness: 0.40, kMul: 1.85, cMul: 1.65, radius: 0.064 };
-  if (ax > 0.21) return { softness: 0.62, kMul: 1.35, cMul: 1.25, radius: 0.068 };
+  if (ax > 0.21) return { softness: 0.62 * wSoft, kMul: 1.35 / wSoft, cMul: 1.25, radius: 0.068 };
 
   // Glutes / hips (plush softest elastic bounce)
   if (y >= 0.84 && y <= 1.04 && z < 0.02) {
-    return { softness: 1.32, kMul: 0.72, cMul: 0.74, radius: 0.122 };
+    return { softness: 1.32 * wSoft, kMul: 0.72 / wSoft, cMul: 0.74, radius: 0.122 };
   }
   // Front bust (soft & bouncy)
   if (y >= 1.22 && y <= 1.37 && z > 0.025 && ax < 0.15) {
-    return { softness: 1.26, kMul: 0.76, cMul: 0.76, radius: 0.106 };
+    return { softness: 1.26 * wSoft, kMul: 0.76 / wSoft, cMul: 0.76, radius: 0.106 };
   }
   // Upper thighs (soft cushion)
   if (y >= 0.64 && y < 0.88 && ax < 0.19) {
-    return { softness: 1.15, kMul: 0.84, cMul: 0.84, radius: 0.108 };
+    return { softness: 1.15 * wSoft, kMul: 0.84 / wSoft, cMul: 0.84, radius: 0.108 };
   }
   // Soft abdomen & waist flanks
   if (y >= 1.02 && y < 1.22) {
-    return { softness: z > 0.01 ? 1.12 : 0.86, kMul: z > 0.01 ? 0.88 : 1.12, cMul: 0.90, radius: 0.105 };
+    return { softness: (z > 0.01 ? 1.12 : 0.86) * wSoft, kMul: (z > 0.01 ? 0.88 : 1.12) / wSoft, cMul: 0.90, radius: 0.105 };
   }
   // Calves / upper back / shoulders
-  return { softness: 0.80, kMul: 1.16, cMul: 1.12, radius: 0.088 };
+  return { softness: 0.80 * wSoft, kMul: 1.16 / wSoft, cMul: 1.12, radius: 0.088 };
 }
 
 export function createBodyUniforms(avatar) {
   return {
     uHeight:        { value: avatar.height },
+    uWeight:        { value: avatar.weight ?? 1.0 },
     uBust:          { value: avatar.bust },
     uWaist:         { value: avatar.waist },
     uHips:          { value: avatar.hips },
@@ -530,11 +709,12 @@ export function attachBodyDeformShader(material, uniforms, isDepth = false) {
       'vec3 transformed = clDeformPos(position);'
     );
   };
-  material.customProgramCacheKey = () => (isDepth ? 'cl_body_depth_v3' : 'cl_body_pbr_v3');
+  material.customProgramCacheKey = () => (isDepth ? 'cl_body_depth_v4' : 'cl_body_pbr_v4');
 }
 
 export function updateBodyUniforms(uniforms, avatar) {
   uniforms.uHeight.value = avatar.height;
+  uniforms.uWeight.value = avatar.weight ?? 1.0;
   uniforms.uBust.value = avatar.bust;
   uniforms.uWaist.value = avatar.waist;
   uniforms.uHips.value = avatar.hips;
@@ -785,6 +965,14 @@ export function buildEyelashWing(sideSign) {
   return m;
 }
 
+function normalizeLoadedAvatar(parsed) {
+  const merged = { ...DEFAULT_AVATAR, ...parsed };
+  if (LEGACY_SKIN_ALIAS[merged.skin]) merged.skin = LEGACY_SKIN_ALIAS[merged.skin];
+  if (!SKIN_FINISHES[merged.skin]) merged.skin = DEFAULT_AVATAR.skin;
+  if (typeof merged.weight !== 'number' || Number.isNaN(merged.weight)) merged.weight = 1.0;
+  return merged;
+}
+
 export function loadSavedAvatar() {
   // Priority 1: URL hash (#avatar=...) share link
   try {
@@ -792,7 +980,7 @@ export function loadSavedAvatar() {
     const m = hash.match(/avatar=([^&]+)/);
     if (m && m[1]) {
       const parsed = JSON.parse(decodeURIComponent(atob(m[1])));
-      if (parsed && typeof parsed === 'object') return { ...DEFAULT_AVATAR, ...parsed };
+      if (parsed && typeof parsed === 'object') return normalizeLoadedAvatar(parsed);
     }
   } catch {}
   // Priority 2: localStorage
@@ -800,7 +988,7 @@ export function loadSavedAvatar() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') return { ...DEFAULT_AVATAR, ...parsed };
+      if (parsed && typeof parsed === 'object') return normalizeLoadedAvatar(parsed);
     }
   } catch {}
   return { ...DEFAULT_AVATAR };
@@ -823,14 +1011,15 @@ export function randomizeAvatar(current) {
   return {
     ...current,
     headMode: current.headMode || 'blank',
-    skin: pick(['porcelain', 'ivory', 'peach', 'alabaster', 'obsidian', 'champagne']),
-    hair: pick(['bob', 'ponytail', 'waves', 'bun']),
+    skin: pick(['porcelain', 'fair', 'ivory', 'peach', 'honey', 'bronze', 'cocoa']),
+    hair: current.hair || 'none',
     hairColor: pick(['black', 'brown', 'blonde', 'silver', 'sakura']),
     iris: pick(Object.keys(IRIS_COLORS)),
     lip: pick(['nude', 'rose', 'ruby', 'berry']),
-    height: r(0.92, 1.08),
+    height: r(0.91, 1.08),
+    weight: r(0.86, 1.24),
     bust: r(0.84, 1.32),
-    waist: r(0.78, 1.14),
+    waist: r(0.78, 1.18),
     hips: r(0.88, 1.28),
     shoulders: r(0.90, 1.12),
     legs: r(0.92, 1.12),

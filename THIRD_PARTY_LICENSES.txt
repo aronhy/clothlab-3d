@@ -1,0 +1,92 @@
+Third-Party Open-Source Licenses & Asset Attributions
+=====================================================
+
+ClothLab 3D uses the following third-party open-source libraries and public
+assets. Each component retains its original copyright and license terms.
+
+-------------------------------------------------------------------------------
+1. Three.js (three)
+-------------------------------------------------------------------------------
+Source: https://github.com/mrdoob/three.js
+License: MIT License
+
+The MIT License
+
+Copyright (c) 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+-------------------------------------------------------------------------------
+2. @pixiv/three-vrm
+-------------------------------------------------------------------------------
+Source: https://github.com/pixiv/three-vrm
+License: MIT License
+
+Copyright (c) 2019-2026 pixiv Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+-------------------------------------------------------------------------------
+3. MediaPipe Tasks Vision (@mediapipe/tasks-vision)
+-------------------------------------------------------------------------------
+Source: https://github.com/google-ai-edge/mediapipe
+License: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+
+Copyright Google LLC.
+Licensed under the Apache License, Version 2.0. You may obtain a copy of the
+License at http://www.apache.org/licenses/LICENSE-2.0.
+MediaPipe Tasks processes webcam/image inputs on-device in the user's browser.
+
+-------------------------------------------------------------------------------
+4. MakeHuman / MPFB2 Base Human Assets (derived assets/mannequin_female.glb)
+-------------------------------------------------------------------------------
+Source: https://github.com/makehumancommunity/makehuman
+        https://github.com/makehumancommunity/mpfb2
+License: CC0 1.0 Universal (Public Domain Dedication)
+         https://creativecommons.org/publicdomain/zero/1.0/
+
+Base human quad topology, morph targets, and rig definitions used to generate
+the sculpted mannequin mesh are released under CC0 1.0 Universal.
+
+-------------------------------------------------------------------------------
+5. VRM Sample Avatar (assets/vrm/sample_vrm1.vrm)
+-------------------------------------------------------------------------------
+Model: VRM1_Constraint_Twist_Sample.vrm v1.0.1
+Author: pixiv Inc.
+Copyright (c) 2022 pixiv Inc.
+Source: https://github.com/pixiv/three-vrm/tree/dev/packages/three-vrm/examples/models
+License: VRM Public License 1.0 (https://vrm.dev/licenses/1.0/)
+Permissions: allowRedistribution=true, commercialUsage=corporation,
+             allowModificationRedistribution=true.

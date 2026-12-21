@@ -1,0 +1,20 @@
+ClothLab 3D — Proprietary Software License
+
+Copyright (c) 2026 Aron / ClothLab 3D. All Rights Reserved.
+
+This repository, source code, shaders, procedural garment definitions, UI/UX
+design, and original 3D/audio assets ("ClothLab 3D") are proprietary software.
+
+Viewing the public repository or using the official hosted demo at
+https://aronhy.github.io/clothlab-3d/ does NOT grant any license to copy,
+fork for redistribution, modify, mirror, repackage, sublicense, or sell this
+software or any derivative work, in whole or in part, for commercial or
+non-commercial purposes, without explicit prior written permission from the
+copyright holder.
+
+For commercial licensing, custom integration, or business inquiries, please
+contact the repository owner.
+
+Third-party open-source libraries and public-domain assets bundled with this
+project remain subject to their respective licenses; see
+THIRD_PARTY_LICENSES.txt for full attribution and license notices.

@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=52" />
+  <link rel="stylesheet" href="./src/style.css?v=55" />
   <script type="importmap">
   {
     "imports": {
@@ -24,7 +24,7 @@
   <canvas id="fxOverlay"></canvas>
 
   <div class="drop-overlay" id="dropOverlay">
-    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ / .GLB / .GLTF 服装网格</div>
+    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ / .GLB / .GLTF 服装或 .VRM 角色</div>
   </div>
 
   <div class="loading-overlay" id="loadingOverlay">
@@ -108,6 +108,10 @@
   </div>
 
   <div class="shutter-flash" id="shutterFlash"></div>
+  <button class="rec-live-pill hidden" id="recLivePill" type="button" title="点击提前停止并保存">
+    <span class="rec-live-dot" aria-hidden="true"></span>
+    <span id="recLiveLabel">录制中 6.0s · 点击提前保存</span>
+  </button>
 
   <button class="rail-reopen hidden" id="railReopen" title="展开快捷栏">
     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -137,6 +141,7 @@
     <div class="mobile-rail-tabs" id="mobileRailTabs" role="tablist">
       <button class="m-rail-tab active" data-mtab="garments" data-i18n="mtabGarments">衣橱</button>
       <button class="m-rail-tab" data-mtab="fabrics" data-i18n="mtabFabrics">面料</button>
+      <button class="m-rail-tab" data-mtab="model" data-i18n="mtabModel">模特</button>
       <button class="m-rail-tab" data-mtab="fx" data-i18n="mtabFx">特效</button>
       <button class="m-rail-tab" data-mtab="camera" data-i18n="mtabCam">镜头</button>
       <button class="m-rail-rand" id="btnMobileRandomLook" title="随机换装" aria-label="随机换装">
@@ -163,6 +168,28 @@
     <div class="rail-sec" data-rail-sec="fabrics">
       <div class="rail-label" data-i18n="railFabrics">面料色卡</div>
       <div class="rail-fabric-grid" id="railFabrics"></div>
+    </div>
+
+    <div class="rail-sec rail-sec-model" data-rail-sec="model">
+      <div class="rail-label" data-i18n="railModel">模特肤色 · 身材</div>
+      <div class="rail-skin-row" id="railSkins"></div>
+      <div class="mobile-body-presets" id="mobileBodyPresets">
+        <button class="m-body-chip" data-preset="golden" data-i18n="presetGolden">黄金比例</button>
+        <button class="m-body-chip" data-preset="hourglass" data-i18n="presetHourglass">丰满沙漏</button>
+        <button class="m-body-chip" data-preset="runway" data-i18n="presetRunway">纤细超模</button>
+        <button class="m-body-chip" data-preset="petite" data-i18n="presetPetite">娇小甜妹</button>
+        <button class="m-body-chip" data-preset="curvy" data-i18n="presetCurvy">丰腴微胖</button>
+        <button class="m-body-chip" data-preset="athletic" data-i18n="presetAthletic">健美紧致</button>
+      </div>
+      <button class="rail-body-pill" id="btnOpenModelSpec" title="调节身高 / 三围 / 体重">
+        <span id="railBodySummary">168cm · 50kg · 86-60-90</span>
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line>
+          <line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line>
+          <line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line>
+          <line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line>
+        </svg>
+      </button>
     </div>
 
     <div class="rail-sec" data-rail-sec="fx">
@@ -217,17 +244,36 @@
         <button class="rail-cam-btn" data-cam="waist" data-i18n="camWaist">腰臀</button>
         <button class="rail-cam-btn" data-cam="back" data-i18n="camBack">背面</button>
       </div>
-      <button class="rail-snap-btn" id="btnCleanSnap" title="隐藏 UI 导出高清 PNG">
-        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-          <circle cx="12" cy="13" r="4"></circle>
-        </svg>
-        <span data-i18n="btnSnap">纯净棚拍截图</span>
-      </button>
+      <div class="rail-capture-grid">
+        <button class="rail-snap-btn" id="btnCleanSnap" title="隐藏 UI 导出高清 PNG">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+          <span data-i18n="btnSnap">纯净棚拍截图</span>
+        </button>
+        <button class="rail-rec-btn" id="btnRecordClip" title="录制 6 秒纯净循环视频（带域名水印）">
+          <svg class="rec-icon-idle" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"></circle>
+          </svg>
+          <span id="lblRecordClip" data-i18n="btnRecordClip">录 6 秒视频</span>
+        </button>
+      </div>
     </div>
   </aside>
 
   <div class="top-actions">
+    <a class="coffee-quick-btn" id="btnBuyCoffee" href="https://buymeacoffee.com/clothlab3d" target="_blank" rel="noopener noreferrer" aria-label="Buy Me a Coffee · 支持 ClothLab 3D 持续更新" title="Buy Me a Coffee · 支持 ClothLab 3D 持续更新">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17 8h1.5a3.5 3.5 0 0 1 0 7H17"></path>
+        <path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z"></path>
+        <path d="M7.5 4.2c0-1 .8-1.4.8-2.2"></path>
+        <path d="M11 4.2c0-1 .8-1.4.8-2.2"></path>
+        <path d="M14.5 4.2c0-1 .8-1.4.8-2.2"></path>
+      </svg>
+      <span data-i18n="btnCoffee">请喝咖啡</span>
+    </a>
     <button class="audio-quick-btn active" id="quickAudioToggle" aria-label="音效开关" title="音效开">
       <svg class="icon-sound-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
@@ -240,6 +286,7 @@
         <line x1="17" y1="9" x2="23" y2="15"></line>
       </svg>
     </button>
+    <button class="panel-toggle model-toggle" id="btnModelDrawer" data-i18n="btnModelPanel">模特身材</button>
     <button class="panel-toggle" id="panelToggle">控制面板</button>
   </div>
 
@@ -380,7 +427,13 @@
 
     <div class="section">
       <div class="section-label" data-i18n="secCamDebug">摄像头手势 & 调试</div>
-      <button class="btn" id="btnWebcam" style="width:100%;margin-bottom:6px;">开启摄像头手势追踪</button>
+      <button class="btn" id="btnWebcam" style="width:100%;margin-bottom:5px;">开启摄像头手势追踪</button>
+      <div class="privacy-note" id="webcamPrivacyNote">
+        <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+        </svg>
+        <span data-i18n="webcamPrivacyNote">100% 本地浏览器计算，摄像头画面绝不上传服务器</span>
+      </div>
       <div class="btn-grid cols-3">
         <button class="btn" id="btnColliders" data-i18n="btnColliders">碰撞体</button>
         <button class="btn" id="btnWire" data-i18n="btnWire">线框</button>
@@ -404,7 +457,7 @@
     </div><!-- /#tabCloth -->
 
     <div id="tabAvatar" class="hidden">
-      <div class="section hidden" id="headModeSection">
+      <div class="section" id="headModeSection">
         <div class="section-label" data-i18n="secHeadMode">头部风格</div>
         <div class="btn-grid" id="headModeButtons">
           <button class="btn active" data-head="blank" data-i18n="headBlank">经典无脸</button>
@@ -443,22 +496,56 @@
       </div>
 
       <div class="section">
+        <div class="body-spec-card" id="bodySpecCard">
+          <div class="spec-grid-3">
+            <div class="spec-cell">
+              <span class="spec-k" data-i18n="specHeight">身高</span>
+              <strong class="spec-v" id="specHeight">168 cm</strong>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-k" data-i18n="specWeight">体重</span>
+              <strong class="spec-v" id="specWeight">49.5 kg</strong>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-k" data-i18n="specBmi">BMI</span>
+              <strong class="spec-v" id="specBmi">17.5</strong>
+            </div>
+          </div>
+          <div class="spec-grid-2">
+            <div class="spec-cell">
+              <span class="spec-k" data-i18n="specBwh">三围 B·W·H</span>
+              <strong class="spec-v accent" id="specBwh">86 · 60 · 90 cm</strong>
+            </div>
+            <div class="spec-cell">
+              <span class="spec-k" data-i18n="specCupWhr">罩杯 · 腰臀比</span>
+              <strong class="spec-v" id="specCupWhr">C · 0.67</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section" id="skinSection">
+        <div class="section-label-row">
+          <span class="section-label" style="margin-bottom:0;" data-i18n="secSkin">模特肤色</span>
+          <span class="skin-name-badge" id="valSkinName">冷白瓷</span>
+        </div>
+        <div class="swatch-row" id="skinSwatches"></div>
+      </div>
+
+      <div class="section">
         <div class="section-label" data-i18n="secPresets">快捷体型 & 随机</div>
-        <div class="btn-grid" id="avatarPresetButtons">
+        <div class="btn-grid cols-3" id="avatarPresetButtons">
           <button class="btn" data-preset="golden" data-i18n="presetGolden">黄金比例</button>
           <button class="btn" data-preset="hourglass" data-i18n="presetHourglass">丰满沙漏</button>
           <button class="btn" data-preset="runway" data-i18n="presetRunway">纤细超模</button>
           <button class="btn" data-preset="petite" data-i18n="presetPetite">娇小甜妹</button>
+          <button class="btn" data-preset="curvy" data-i18n="presetCurvy">丰腴微胖</button>
+          <button class="btn" data-preset="athletic" data-i18n="presetAthletic">健美紧致</button>
         </div>
         <div class="btn-grid" style="margin-top:5px;">
-          <button class="btn primary" id="btnRandomAvatar" data-i18n="btnRandomAvatar">随机体型</button>
+          <button class="btn primary" id="btnRandomAvatar" data-i18n="btnRandomAvatar">随机身材肤色</button>
           <button class="btn" id="btnResetAvatar" data-i18n="btnResetAvatar">恢复默认</button>
         </div>
-      </div>
-
-      <div class="section hidden" id="skinSection">
-        <div class="section-label" data-i18n="secSkin">肤质 / 雕塑材质</div>
-        <div class="swatch-row" id="skinSwatches"></div>
       </div>
 
       <div class="section" id="hairSection">
@@ -483,27 +570,31 @@
       <div class="section">
         <div class="section-label" data-i18n="secBodySculpt">身材精雕（实时同步碰撞体）</div>
         <div class="slider-row">
-          <div class="slider-head"><span data-i18n="bodyHeight">身高比例</span><span id="valBodyHeight">1.00</span></div>
-          <input type="range" id="sldBodyHeight" min="0.90" max="1.10" step="0.01" value="1.00" />
+          <div class="slider-head"><span data-i18n="bodyHeight">身高</span><span id="valBodyHeight">168 cm</span></div>
+          <input type="range" id="sldBodyHeight" min="0.89" max="1.11" step="0.005" value="1.00" />
         </div>
         <div class="slider-row">
-          <div class="slider-head"><span data-i18n="bodyBust">胸围</span><span id="valBodyBust">1.00</span></div>
+          <div class="slider-head"><span data-i18n="bodyWeight">体重 / 丰腴度</span><span id="valBodyWeight">49.5 kg</span></div>
+          <input type="range" id="sldBodyWeight" min="0.78" max="1.32" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="bodyBust">胸围</span><span id="valBodyBust">86 cm (C)</span></div>
           <input type="range" id="sldBodyBust" min="0.76" max="1.38" step="0.01" value="1.00" />
         </div>
         <div class="slider-row">
-          <div class="slider-head"><span data-i18n="bodyWaist">腰围</span><span id="valBodyWaist">1.00</span></div>
-          <input type="range" id="sldBodyWaist" min="0.76" max="1.28" step="0.01" value="1.00" />
+          <div class="slider-head"><span data-i18n="bodyWaist">腰围</span><span id="valBodyWaist">60 cm</span></div>
+          <input type="range" id="sldBodyWaist" min="0.74" max="1.32" step="0.01" value="1.00" />
         </div>
         <div class="slider-row">
-          <div class="slider-head"><span data-i18n="bodyHips">臀围</span><span id="valBodyHips">1.00</span></div>
-          <input type="range" id="sldBodyHips" min="0.80" max="1.32" step="0.01" value="1.00" />
+          <div class="slider-head"><span data-i18n="bodyHips">臀围</span><span id="valBodyHips">90 cm</span></div>
+          <input type="range" id="sldBodyHips" min="0.80" max="1.36" step="0.01" value="1.00" />
         </div>
         <div class="slider-row">
-          <div class="slider-head"><span data-i18n="bodyShoulders">肩宽</span><span id="valBodyShoulders">1.00</span></div>
+          <div class="slider-head"><span data-i18n="bodyShoulders">肩宽</span><span id="valBodyShoulders">38 cm</span></div>
           <input type="range" id="sldBodyShoulders" min="0.86" max="1.16" step="0.01" value="1.00" />
         </div>
         <div class="slider-row">
-          <div class="slider-head"><span data-i18n="bodyLegs">腿长</span><span id="valBodyLegs">1.00</span></div>
+          <div class="slider-head"><span data-i18n="bodyLegs">腿长</span><span id="valBodyLegs">80 cm</span></div>
           <input type="range" id="sldBodyLegs" min="0.88" max="1.14" step="0.01" value="1.00" />
         </div>
       </div>
@@ -552,13 +643,26 @@
         <button class="btn primary" id="btnShareAvatar" style="width:100%;" data-i18n="btnShareAvatar">复制专属体型链接</button>
       </div>
     </div><!-- /#tabAvatar -->
+
+    <div class="panel-support">
+      <a class="support-coffee-btn" id="btnPanelCoffee" href="https://buymeacoffee.com/clothlab3d" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M17 8h1.5a3.5 3.5 0 0 1 0 7H17"></path>
+          <path d="M4 8h13v7a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z"></path>
+          <path d="M7.5 4.2c0-1 .8-1.4.8-2.2"></path>
+          <path d="M11 4.2c0-1 .8-1.4.8-2.2"></path>
+          <path d="M14.5 4.2c0-1 .8-1.4.8-2.2"></path>
+        </svg>
+        <span data-i18n="supportCoffee">Buy Me a Coffee · 请作者喝杯咖啡</span>
+      </a>
+    </div>
   </aside>
 
   <div class="toast" id="toast"></div>
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=52"></script>
+  <script type="module" src="./src/main.js?v=55"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

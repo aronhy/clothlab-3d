@@ -7,16 +7,16 @@ import { GARMENT_PRESETS, pickRandomLook } from './garments.js?v=52';
 import { importCustomGarmentFile } from './cloth-importer.js?v=46';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=52';
-import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=52';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=55';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
-  DEFAULT_AVATAR, AVATAR_PRESETS,
+  DEFAULT_AVATAR, AVATAR_PRESETS, computeBodyMetrics,
   evalBodyDeformCPU, evalSquishOffsetCPU, evalRegionalSoftness,
   createBodyUniforms, attachBodyDeformShader, updateBodyUniforms,
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=43';
+} from './character-creator.js?v=54';
 import { VrmAvatarController } from './vrm-avatar.js?v=32';
 
 const canvas = document.getElementById('viewport');
@@ -594,8 +594,8 @@ function showToast(msg, ms = 2400) {
 }
 
 const avatar = loadSavedAvatar();
-// Locked to classic faceless white porcelain mannequin
-avatar.headMode = 'blank'; avatar.skin = 'porcelain'; avatar.hair = 'none';
+if (!SKIN_FINISHES[avatar.skin]) avatar.skin = DEFAULT_AVATAR.skin;
+if (typeof avatar.weight !== 'number' || Number.isNaN(avatar.weight)) avatar.weight = 1.0;
 const loadedFromShareHash = window.location.hash.includes('avatar=');
 const LAST_RANDOM_GARMENT_KEY = 'clothlab_last_garment';
 {
@@ -638,9 +638,10 @@ const hairCache = new Map();
 let activeHairKey = 'none';
 let activeHairObj = null;
 
-// Creamy satin-porcelain finish with baked Vertex AO, studio softbox reflections & synced GPU sculpting!
+// Creamy satin-porcelain / photoreal skin finish with baked Vertex AO, studio softbox reflections & synced GPU sculpting!
 const porcelainMat = new THREE.MeshPhysicalMaterial({
-  color: 0xf1f4f8, roughness: 0.24, metalness: 0.0, clearcoat: 0.34, clearcoatRoughness: 0.15, sheen: 0.14,
+  color: 0xf1f4f8, roughness: 0.24, metalness: 0.0, clearcoat: 0.34, clearcoatRoughness: 0.15,
+  sheen: 0.14, sheenRoughness: 0.45, sheenColor: new THREE.Color(0xffffff),
   vertexColors: true, envMap: studioPorcelainEnv, envMapIntensity: 0.42,
 });
 attachBodyDeformShader(porcelainMat, bodyUniforms, false);
@@ -655,12 +656,17 @@ function applySkinAndFaceVisuals() {
   porcelainMat.clearcoat = skinSpec.clearcoat;
   porcelainMat.clearcoatRoughness = skinSpec.clearcoatRoughness;
   porcelainMat.sheen = skinSpec.sheen;
+  porcelainMat.sheenRoughness = skinSpec.sheenRoughness ?? 0.50;
+  porcelainMat.sheenColor.setHex(skinSpec.sheenColor ?? 0xffffff);
+  porcelainMat.envMapIntensity = skinSpec.envMapIntensity ?? 0.32;
 
   sculptHeadMat.roughness = skinSpec.roughness;
   sculptHeadMat.metalness = skinSpec.metalness;
   sculptHeadMat.clearcoat = skinSpec.clearcoat;
   sculptHeadMat.clearcoatRoughness = skinSpec.clearcoatRoughness;
   sculptHeadMat.sheen = skinSpec.sheen;
+  sculptHeadMat.sheenRoughness = skinSpec.sheenRoughness ?? 0.50;
+  if (sculptHeadMat.sheenColor) sculptHeadMat.sheenColor.setHex(skinSpec.sheenColor ?? 0xffffff);
 
   const hSpec = HAIR_COLORS[avatar.hairColor] || HAIR_COLORS.black;
   hairMat.color.setHex(hSpec.color === null ? skinSpec.color : hSpec.color);
@@ -778,7 +784,8 @@ function applyAvatarBody(rebuildCloth = false) {
   }
   if (rebuildCloth && activeGarment && state.garmentId !== 'custom_imported' && !isVrmFull) {
     const allTied = ringVisuals.length > 0 && ringVisuals.every((r) => r.active);
-    if (allTied) loadGarment(state.garmentId, state.fabricId);
+    const noCuts = activeGarment.pieces.every((p) => p.cutCount === 0);
+    if (allTied && noCuts) loadGarment(state.garmentId, state.fabricId);
   }
   saveAvatar(avatar);
 }
@@ -2192,6 +2199,10 @@ window.addEventListener('drop', (e) => {
   dropOverlay.classList.remove('show');
   const f = e.dataTransfer?.files?.[0];
   if (!f) return;
+  if (/\.vrm$/i.test(f.name || '')) {
+    loadUserVrmFile(f);
+    return;
+  }
   applyCustomImportFile(f, true);
 });
 
@@ -2409,8 +2420,16 @@ function applyLanguage(code, persist = false) {
   const mrlBtn = document.getElementById('btnMobileRandomLook');
   if (rlBtn) { rlBtn.title = t('btnRandomLook'); rlBtn.setAttribute('aria-label', t('btnRandomLook')); }
   if (mrlBtn) { mrlBtn.title = t('btnRandomLook'); mrlBtn.setAttribute('aria-label', t('btnRandomLook')); }
+  const coffeeBtn = document.getElementById('btnBuyCoffee');
+  if (coffeeBtn) {
+    const cTitle = t('btnCoffeeTitle');
+    coffeeBtn.title = cTitle;
+    coffeeBtn.setAttribute('aria-label', cTitle);
+  }
   syncQuickFxUI();
   syncAudioUI();
+  syncVideoRecUI();
+  syncAvatarUI();
   btnWebcam.textContent = state.webcamActive ? t('webcamStop') : (webcamStarting ? t('webcamStarting') : t('webcamStart'));
   if (hoveredRing && tooltip.classList.contains('show')) {
     const fLabel = tFastener(hoveredRing.id, hoveredRing.label);
@@ -2617,6 +2636,250 @@ document.getElementById('btnCleanSnap').addEventListener('click', () => {
     showToast(t('toastSnapSaved'), 2100);
   }
 });
+
+// ---- 6-second Clean Studio Video Recorder (with subtle domain watermark for free sharing) ----
+const VIDEO_CLIP_DURATION_MS = 6000;
+const WATERMARK_BRAND = 'ClothLab 3D';
+const WATERMARK_URL = 'aronhy.github.io/clothlab-3d';
+const clipRec = {
+  active: false,
+  recorder: null,
+  chunks: [],
+  canvas: null,
+  ctx: null,
+  stream: null,
+  mimeType: '',
+  ext: 'webm',
+  startTime: 0,
+  elapsedSec: 0,
+  lastUiUpdate: 0,
+  proWatermarkFree: false,
+};
+
+const btnRecordClip = document.getElementById('btnRecordClip');
+const lblRecordClip = document.getElementById('lblRecordClip');
+const recLivePill = document.getElementById('recLivePill');
+const recLiveLabel = document.getElementById('recLiveLabel');
+
+function pickSupportedVideoMime() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const candidates = [
+    { mime: 'video/mp4;codecs=avc1.42E01E', ext: 'mp4' },
+    { mime: 'video/mp4;codecs=h264', ext: 'mp4' },
+    { mime: 'video/mp4', ext: 'mp4' },
+    { mime: 'video/webm;codecs=vp9', ext: 'webm' },
+    { mime: 'video/webm;codecs=vp8', ext: 'webm' },
+    { mime: 'video/webm', ext: 'webm' },
+  ];
+  for (const c of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(c.mime)) return c;
+    } catch {}
+  }
+  return { mime: '', ext: 'webm' };
+}
+
+function syncVideoRecUI() {
+  if (!btnRecordClip || !lblRecordClip) return;
+  btnRecordClip.classList.toggle('recording', clipRec.active);
+  if (recLivePill) recLivePill.classList.toggle('hidden', !clipRec.active);
+  if (clipRec.active) {
+    const rem = Math.max(0, (VIDEO_CLIP_DURATION_MS / 1000) - clipRec.elapsedSec);
+    const secStr = rem.toFixed(1);
+    lblRecordClip.textContent = t('btnRecordStop', { sec: secStr });
+    if (recLiveLabel) recLiveLabel.textContent = t('recBadgeLabel', { sec: secStr });
+  } else {
+    lblRecordClip.textContent = t('btnRecordClip');
+  }
+}
+
+function drawRoundedRectPath(ctx, x, y, w, h, r) {
+  const rad = Math.min(r, w * 0.5, h * 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
+}
+
+function drawStudioWatermark(ctx, w, h) {
+  if (clipRec.proWatermarkFree) return;
+  const minDim = Math.min(w, h);
+  const scale = Math.max(0.72, Math.min(1.22, minDim / 720));
+  const brandSize = Math.round(15 * scale);
+  const urlSize = Math.round(11 * scale);
+  const padX = Math.round(12 * scale);
+  const padY = Math.round(8 * scale);
+  const gap = Math.round(3 * scale);
+  const margin = Math.round(16 * scale);
+
+  ctx.save();
+  ctx.textBaseline = 'top';
+  ctx.font = `700 ${brandSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  const brandW = ctx.measureText(WATERMARK_BRAND).width;
+  ctx.font = `500 ${urlSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  const urlW = ctx.measureText(WATERMARK_URL).width;
+
+  const dotSpace = Math.round(13 * scale);
+  const boxW = Math.ceil(Math.max(brandW + dotSpace, urlW) + padX * 2);
+  const boxH = Math.ceil(brandSize + gap + urlSize + padY * 2);
+  const bx = w - margin - boxW;
+  const by = h - margin - boxH;
+
+  drawRoundedRectPath(ctx, bx, by, boxW, boxH, Math.round(10 * scale));
+  ctx.fillStyle = 'rgba(14, 18, 24, 0.48)';
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, scale);
+  ctx.strokeStyle = 'rgba(248, 193, 70, 0.36)';
+  ctx.stroke();
+
+  // Warm gold accent dot
+  const dotR = Math.max(2.6, 3.2 * scale);
+  ctx.beginPath();
+  ctx.arc(bx + padX + dotR, by + padY + brandSize * 0.52, dotR, 0, Math.PI * 2);
+  ctx.fillStyle = '#f8c146';
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 246, 226, 0.94)';
+  ctx.font = `700 ${brandSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+  ctx.fillText(WATERMARK_BRAND, bx + padX + dotSpace, by + padY);
+
+  ctx.fillStyle = 'rgba(218, 232, 244, 0.78)';
+  ctx.font = `500 ${urlSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  ctx.fillText(WATERMARK_URL, bx + padX, by + padY + brandSize + gap);
+  ctx.restore();
+}
+
+function captureVideoFrameIfRecording(now) {
+  if (!clipRec.active || !clipRec.ctx || !clipRec.canvas) return;
+  const w = clipRec.canvas.width;
+  const h = clipRec.canvas.height;
+  clipRec.ctx.drawImage(renderer.domElement, 0, 0, w, h);
+  if (fxHasContent) {
+    clipRec.ctx.drawImage(fxCanvas, 0, 0, w, h);
+  }
+  drawStudioWatermark(clipRec.ctx, w, h);
+
+  const elapsedMs = now - clipRec.startTime;
+  clipRec.elapsedSec = elapsedMs * 0.001;
+  if (now - clipRec.lastUiUpdate >= 90) {
+    clipRec.lastUiUpdate = now;
+    syncVideoRecUI();
+  }
+  if (elapsedMs >= VIDEO_CLIP_DURATION_MS) {
+    stopClipRecording();
+  }
+}
+
+function startClipRecording() {
+  if (clipRec.active) {
+    stopClipRecording();
+    return;
+  }
+  audio.unlock();
+  const picked = pickSupportedVideoMime();
+  if (!picked || typeof HTMLCanvasElement.prototype.captureStream !== 'function') {
+    showToast(t('toastRecUnsupported'), 3200);
+    return;
+  }
+
+  const srcW = renderer.domElement.width || window.innerWidth;
+  const srcH = renderer.domElement.height || window.innerHeight;
+  const maxEdge = 1280;
+  const ratio = Math.min(1, maxEdge / Math.max(srcW, srcH));
+  // H.264 / VP9 encoders require even width and height
+  const recW = Math.max(2, Math.floor((srcW * ratio) / 2) * 2);
+  const recH = Math.max(2, Math.floor((srcH * ratio) / 2) * 2);
+
+  if (!clipRec.canvas) {
+    clipRec.canvas = document.createElement('canvas');
+    clipRec.ctx = clipRec.canvas.getContext('2d', { alpha: false });
+  }
+  clipRec.canvas.width = recW;
+  clipRec.canvas.height = recH;
+  clipRec.chunks = [];
+  clipRec.mimeType = picked.mime;
+  clipRec.ext = picked.ext;
+
+  // Render a fresh frame before creating recorder so the initial stream frame is never blank
+  renderer.render(scene, camera);
+  clipRec.ctx.drawImage(renderer.domElement, 0, 0, recW, recH);
+  if (fxHasContent) clipRec.ctx.drawImage(fxCanvas, 0, 0, recW, recH);
+  drawStudioWatermark(clipRec.ctx, recW, recH);
+
+  try {
+    clipRec.stream = clipRec.canvas.captureStream(30);
+    const opts = { videoBitsPerSecond: 4_800_000 };
+    if (picked.mime) opts.mimeType = picked.mime;
+    clipRec.recorder = new MediaRecorder(clipRec.stream, opts);
+  } catch (err) {
+    try {
+      clipRec.recorder = new MediaRecorder(clipRec.stream);
+      clipRec.mimeType = clipRec.recorder.mimeType || '';
+      clipRec.ext = clipRec.mimeType.includes('mp4') ? 'mp4' : 'webm';
+    } catch (err2) {
+      showToast(t('toastRecFail', { msg: err2.message || err.message }), 3200);
+      return;
+    }
+  }
+
+  clipRec.recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) clipRec.chunks.push(ev.data);
+  };
+  clipRec.recorder.onerror = (ev) => {
+    clipRec.active = false;
+    syncVideoRecUI();
+    showToast(t('toastRecFail', { msg: ev?.error?.message || 'encoder error' }), 3200);
+  };
+  clipRec.recorder.onstop = () => {
+    const finalSec = Math.max(0.5, clipRec.elapsedSec).toFixed(1);
+    const mime = clipRec.mimeType || clipRec.recorder?.mimeType || 'video/webm';
+    const ext = mime.includes('mp4') ? 'mp4' : clipRec.ext;
+    const blob = new Blob(clipRec.chunks, { type: mime });
+    clipRec.chunks = [];
+    clipRec.stream?.getTracks?.().forEach((tr) => tr.stop());
+    clipRec.stream = null;
+    clipRec.recorder = null;
+    if (blob.size > 0) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      a.download = `ClothLab3D_${state.garmentId}_${stamp}.${ext}`;
+      a.href = url;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      audio.playShutter();
+      showToast(t('toastRecSaved', { sec: finalSec }), 2800);
+    }
+  };
+
+  clipRec.active = true;
+  clipRec.startTime = performance.now();
+  clipRec.elapsedSec = 0;
+  clipRec.lastUiUpdate = 0;
+  clipRec.recorder.start(200);
+  audio.playClick(1.18);
+  syncVideoRecUI();
+  showToast(t('toastRecStart'), 2200);
+}
+
+function stopClipRecording() {
+  if (!clipRec.active) return;
+  clipRec.active = false;
+  syncVideoRecUI();
+  try {
+    if (clipRec.recorder && clipRec.recorder.state !== 'inactive') {
+      clipRec.recorder.stop();
+    }
+  } catch {}
+}
+
+btnRecordClip?.addEventListener('click', startClipRecording);
+recLivePill?.addEventListener('click', stopClipRecording);
 function undoLastCutStroke() {
   if (!activeGarment) return;
   let restored = false;
@@ -2741,12 +3004,34 @@ sldAudioVol.addEventListener('input', () => {
   syncAudioUI();
 });
 // ---------- Character Creator UI Wiring ----------
+function selectSkinById(id, notify = true) {
+  const spec = SKIN_FINISHES[id];
+  if (!spec) return;
+  audio.unlock();
+  avatar.skin = id;
+  applySkinAndFaceVisuals();
+  syncAvatarUI();
+  saveAvatar(avatar);
+  audio.playClick(1.06);
+  if (notify) showToast(t('toastSkinChanged', { skin: t(spec.labelKey) }), 1500);
+}
+
 const skinSwatchesEl = document.getElementById('skinSwatches');
+const railSkinsEl = document.getElementById('railSkins');
 for (const [id, spec] of Object.entries(SKIN_FINISHES)) {
   const b = document.createElement('button');
   b.className = 'swatch'; b.dataset.skin = id; b.style.background = spec.swatch; b.title = t(spec.labelKey);
-  b.addEventListener('click', () => { avatar.skin = id; applySkinAndFaceVisuals(); syncAvatarUI(); saveAvatar(avatar); });
+  b.setAttribute('aria-label', t(spec.labelKey));
+  b.addEventListener('click', () => selectSkinById(id, true));
   skinSwatchesEl.appendChild(b);
+
+  if (railSkinsEl) {
+    const sp = document.createElement('button');
+    sp.className = 'skin-pearl'; sp.dataset.skin = id; sp.style.background = spec.swatch; sp.title = t(spec.labelKey);
+    sp.setAttribute('aria-label', t(spec.labelKey));
+    sp.addEventListener('click', () => selectSkinById(id, true));
+    railSkinsEl.appendChild(sp);
+  }
 }
 const hairColorSwatchesEl = document.getElementById('hairColorSwatches');
 for (const [id, spec] of Object.entries(HAIR_COLORS)) {
@@ -2772,6 +3057,7 @@ for (const [id, spec] of Object.entries(LIP_COLORS)) {
 
 const AVATAR_BODY_SLIDERS = [
   ['sldBodyHeight', 'valBodyHeight', 'height'],
+  ['sldBodyWeight', 'valBodyWeight', 'weight'],
   ['sldBodyBust', 'valBodyBust', 'bust'],
   ['sldBodyWaist', 'valBodyWaist', 'waist'],
   ['sldBodyHips', 'valBodyHips', 'hips'],
@@ -2790,19 +3076,55 @@ const AVATAR_FACE_SLIDERS = [
   ['sldFaceEyeSlant', 'valFaceEyeSlant', 'eyeSlant'],
 ];
 
+function updateBodyMetricsUI() {
+  const m = computeBodyMetrics(avatar);
+  const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  setText('specHeight', `${m.heightCm} cm`);
+  setText('specWeight', `${m.weightKg.toFixed(1)} kg`);
+  setText('specBmi', `${m.bmi.toFixed(1)}`);
+  setText('specBwh', `${m.bustCm} · ${m.waistCm} · ${m.hipsCm} cm`);
+  setText('specCupWhr', `${m.cup} · ${m.whr}`);
+  setText('railBodySummary', `${m.heightCm}cm · ${Math.round(m.weightKg)}kg · ${m.bustCm}-${m.waistCm}-${m.hipsCm}`);
+  setText('valBodyHeight', `${m.heightCm} cm`);
+  setText('valBodyWeight', `${m.weightKg.toFixed(1)} kg`);
+  setText('valBodyBust', `${m.bustCm} cm (${m.cup})`);
+  setText('valBodyWaist', `${m.waistCm} cm`);
+  setText('valBodyHips', `${m.hipsCm} cm`);
+  setText('valBodyShoulders', `${m.shoulderCm} cm`);
+  setText('valBodyLegs', `${m.legCm} cm`);
+  const skinSpec = SKIN_FINISHES[avatar.skin] || SKIN_FINISHES.porcelain;
+  setText('valSkinName', t(skinSpec.labelKey));
+
+  let matchedPreset = null;
+  for (const [pid, pr] of Object.entries(AVATAR_PRESETS)) {
+    const close = ['height', 'weight', 'bust', 'waist', 'hips', 'shoulders', 'legs'].every(
+      (k) => Math.abs((avatar[k] ?? 1.0) - (pr[k] ?? 1.0)) < 0.015
+    );
+    if (close) { matchedPreset = pid; break; }
+  }
+  document.querySelectorAll('#avatarPresetButtons .btn, #mobileBodyPresets .m-body-chip').forEach((b) => {
+    b.classList.toggle('active', b.dataset.preset === matchedPreset);
+  });
+}
+
 function syncAvatarUI() {
   document.querySelectorAll('#headModeButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.head === avatar.headMode));
   document.querySelectorAll('#hairButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.hair === avatar.hair));
-  document.querySelectorAll('#skinSwatches .swatch').forEach((b) => { b.classList.toggle('active', b.dataset.skin === avatar.skin); b.title = t(SKIN_FINISHES[b.dataset.skin]?.labelKey || b.dataset.skin); });
+  document.querySelectorAll('#skinSwatches .swatch, #railSkins .skin-pearl').forEach((b) => {
+    const lbl = t(SKIN_FINISHES[b.dataset.skin]?.labelKey || b.dataset.skin);
+    b.classList.toggle('active', b.dataset.skin === avatar.skin);
+    b.title = lbl;
+    b.setAttribute('aria-label', lbl);
+  });
   document.querySelectorAll('#hairColorSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.hairColor === avatar.hairColor));
   document.querySelectorAll('#irisSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.iris === avatar.iris));
   document.querySelectorAll('#lipSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.lip === avatar.lip));
   const isSculpt = avatar.headMode === 'sculpt';
   const isVrm = avatar.headMode === 'vrm_head' || avatar.headMode === 'vrm_full';
-  document.getElementById('irisLipSection').classList.add('hidden');
-  document.getElementById('faceSculptSection').classList.add('hidden');
-  document.getElementById('hairSection').classList.add('hidden');
-  document.getElementById('vrmControlsSection').classList.add('hidden');
+  document.getElementById('irisLipSection').classList.toggle('hidden', !isSculpt);
+  document.getElementById('faceSculptSection').classList.toggle('hidden', !isSculpt);
+  document.getElementById('hairSection').classList.toggle('hidden', isVrm);
+  document.getElementById('vrmControlsSection').classList.toggle('hidden', !isVrm);
   document.querySelectorAll('#vrmExprButtons .chip').forEach((c) => c.classList.toggle('active', c.dataset.expr === vrmCtrl.expression));
   document.getElementById('btnVrmBlink').classList.toggle('active', vrmCtrl.autoBlink);
   document.getElementById('btnVrmTrack').classList.toggle('active', vrmCtrl.eyeTrack);
@@ -2810,16 +3132,26 @@ function syncAvatarUI() {
   document.getElementById('valVrmScale').textContent = vrmCtrl.headScale.toFixed(2);
   document.getElementById('sldVrmOffsetY').value = String(vrmCtrl.headOffsetY);
   document.getElementById('valVrmOffsetY').textContent = `${vrmCtrl.headOffsetY.toFixed(3)}m`;
-  for (const [sid, lid, key] of [...AVATAR_BODY_SLIDERS, ...AVATAR_FACE_SLIDERS]) {
+  for (const [sid, , key] of AVATAR_BODY_SLIDERS) {
+    const el = document.getElementById(sid);
+    if (el) el.value = String(avatar[key] ?? 1.0);
+  }
+  for (const [sid, lid, key] of AVATAR_FACE_SLIDERS) {
     const el = document.getElementById(sid);
     const lb = document.getElementById(lid);
     if (el && lb) { el.value = String(avatar[key]); lb.textContent = Number(avatar[key]).toFixed(2); }
   }
+  updateBodyMetricsUI();
 }
 
-for (const [sid, lid, key] of AVATAR_BODY_SLIDERS) {
-  const s = document.getElementById(sid), l = document.getElementById(lid);
-  s.addEventListener('input', () => { avatar[key] = parseFloat(s.value); l.textContent = avatar[key].toFixed(2); applyAvatarBody(false); });
+for (const [sid, , key] of AVATAR_BODY_SLIDERS) {
+  const s = document.getElementById(sid);
+  if (!s) continue;
+  s.addEventListener('input', () => {
+    avatar[key] = parseFloat(s.value);
+    updateBodyMetricsUI();
+    applyAvatarBody(false);
+  });
   s.addEventListener('change', () => { applyAvatarBody(true); });
 }
 for (const [sid, lid, key] of AVATAR_FACE_SLIDERS) {
@@ -2832,13 +3164,15 @@ for (const [sid, lid, key] of AVATAR_FACE_SLIDERS) {
   });
 }
 
+function setActiveDrawerTab(id) {
+  document.querySelectorAll('#drawerTabs .drawer-tab').forEach((x) => x.classList.toggle('active', x.dataset.tab === id));
+  document.getElementById('tabCloth').classList.toggle('hidden', id !== 'cloth');
+  document.getElementById('tabAvatar').classList.toggle('hidden', id !== 'avatar');
+  syncDrawerToggleButtons();
+}
+
 document.querySelectorAll('#drawerTabs .drawer-tab').forEach((tab) => {
-  tab.addEventListener('click', () => {
-    const id = tab.dataset.tab;
-    document.querySelectorAll('#drawerTabs .drawer-tab').forEach((x) => x.classList.toggle('active', x === tab));
-    document.getElementById('tabCloth').classList.toggle('hidden', id !== 'cloth');
-    document.getElementById('tabAvatar').classList.toggle('hidden', id !== 'avatar');
-  });
+  tab.addEventListener('click', () => setActiveDrawerTab(tab.dataset.tab));
 });
 document.querySelectorAll('#headModeButtons .btn').forEach((b) => {
   b.addEventListener('click', () => activateHeadMode(b.dataset.head, b.dataset.head === 'sculpt' || b.dataset.head === 'vrm_head' || b.dataset.head === 'vrm_full'));
@@ -2864,21 +3198,30 @@ document.getElementById('sldVrmOffsetY').addEventListener('input', (e) => {
 document.querySelectorAll('#hairButtons .btn').forEach((b) => {
   b.addEventListener('click', () => setHairstyle(b.dataset.hair));
 });
-document.querySelectorAll('#avatarPresetButtons .btn').forEach((b) => {
-  b.addEventListener('click', () => {
-    const pr = AVATAR_PRESETS[b.dataset.preset];
-    if (!pr) return;
-    Object.keys(pr).forEach((k) => { if (k !== 'labelKey') avatar[k] = pr[k]; });
-    applyFaceMorphsAndEyes(); applySkinAndFaceVisuals(); applyAvatarBody(true); syncAvatarUI();
-  });
+function applyBodyPresetById(presetId) {
+  const pr = AVATAR_PRESETS[presetId];
+  if (!pr) return;
+  audio.unlock();
+  Object.keys(pr).forEach((k) => { if (k !== 'labelKey') avatar[k] = pr[k]; });
+  applyFaceMorphsAndEyes(); applySkinAndFaceVisuals(); applyAvatarBody(true); syncAvatarUI();
+  audio.playClick(1.08);
+  const m = computeBodyMetrics(avatar);
+  showToast(`${t(pr.labelKey)} · ${m.heightCm}cm / ${m.weightKg.toFixed(1)}kg / ${m.bustCm}-${m.waistCm}-${m.hipsCm}`, 2000);
+}
+document.querySelectorAll('#avatarPresetButtons .btn, #mobileBodyPresets .m-body-chip').forEach((b) => {
+  b.addEventListener('click', () => applyBodyPresetById(b.dataset.preset));
 });
 document.getElementById('btnRandomAvatar').addEventListener('click', async () => {
+  audio.unlock();
   const next = randomizeAvatar(avatar);
   Object.assign(avatar, next);
-  avatar.headMode = 'blank'; avatar.skin = 'porcelain'; avatar.hair = 'none';
   applyFaceMorphsAndEyes(); applySkinAndFaceVisuals(); applyAvatarBody(true);
   await setHairstyle(avatar.hair);
   syncAvatarUI();
+  audio.playClick(1.12);
+  const m = computeBodyMetrics(avatar);
+  const skinSpec = SKIN_FINISHES[avatar.skin] || SKIN_FINISHES.porcelain;
+  showToast(`${t(skinSpec.labelKey)} · ${m.heightCm}cm / ${m.weightKg.toFixed(1)}kg / ${m.bustCm}-${m.waistCm}-${m.hipsCm}`, 2200);
 });
 document.getElementById('btnResetAvatar').addEventListener('click', async () => {
   Object.assign(avatar, DEFAULT_AVATAR);
@@ -2900,9 +3243,49 @@ document.getElementById('btnShareAvatar').addEventListener('click', async () => 
 
 const panel = document.getElementById('controlPanel');
 const panelToggle = document.getElementById('panelToggle');
-panelToggle.addEventListener('click', () => { audio.unlock(); const c = panel.classList.toggle('collapsed'); panelToggle.textContent = c ? t('panelOpen') : t('panelClose'); audio.playClick(c ? 0.92 : 1.08); });
+const btnModelDrawer = document.getElementById('btnModelDrawer');
+const btnOpenModelSpec = document.getElementById('btnOpenModelSpec');
+
+function syncDrawerToggleButtons() {
+  const collapsed = panel.classList.contains('collapsed');
+  const avatarOpen = !collapsed && !document.getElementById('tabAvatar').classList.contains('hidden');
+  panelToggle.textContent = collapsed ? t('panelOpen') : t('panelClose');
+  btnModelDrawer?.classList.toggle('active', avatarOpen);
+}
+
+function openModelDrawer(toggleIfAlreadyOpen = false) {
+  audio.unlock();
+  const collapsed = panel.classList.contains('collapsed');
+  const avatarActive = !document.getElementById('tabAvatar').classList.contains('hidden');
+  if (toggleIfAlreadyOpen && !collapsed && avatarActive) {
+    panel.classList.add('collapsed');
+    audio.playClick(0.92);
+  } else {
+    panel.classList.remove('collapsed');
+    setActiveDrawerTab('avatar');
+    panel.scrollTo({ top: 0, behavior: 'smooth' });
+    audio.playClick(1.08);
+  }
+  syncDrawerToggleButtons();
+}
+
+panelToggle.addEventListener('click', () => {
+  audio.unlock();
+  const c = panel.classList.toggle('collapsed');
+  syncDrawerToggleButtons();
+  audio.playClick(c ? 0.92 : 1.08);
+});
+btnModelDrawer?.addEventListener('click', () => openModelDrawer(true));
+btnOpenModelSpec?.addEventListener('click', () => openModelDrawer(true));
+['btnBuyCoffee', 'btnPanelCoffee'].forEach((id) => {
+  document.getElementById(id)?.addEventListener('click', () => {
+    audio.unlock();
+    audio.playClick(1.12);
+  });
+});
 syncAvatarUI();
 applyLanguage(getLang(), false);
+syncDrawerToggleButtons();
 
 function updateStats() {
   let verts = 0, cons = 0;
@@ -3079,6 +3462,7 @@ function animate(now) {
   stepAndDrawFxOverlay(rawDt);
   vrmCtrl.update(rawDt);
   renderer.render(scene, camera);
+  captureVideoFrameIfRecording(now);
 
   fpsFrames++; fpsAccum += rawDt;
   if (fpsAccum >= 0.4) { document.getElementById('statFps').textContent = Math.round(fpsFrames / fpsAccum); fpsFrames = 0; fpsAccum = 0; }
