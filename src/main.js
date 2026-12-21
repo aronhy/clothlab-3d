@@ -7,7 +7,7 @@ import { GARMENT_PRESETS } from './garments.js?v=43';
 import { importCustomGarmentFile } from './cloth-importer.js?v=43';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=43';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=44';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=45';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -1851,8 +1851,8 @@ function refreshGarmentButtonLabels() {
   document.querySelectorAll('#garmentButtons .btn').forEach((b) => { b.textContent = tGarment(b.dataset.garment); });
 }
 
-function applyLanguage(code) {
-  const lang = setLang(code);
+function applyLanguage(code, persist = false) {
+  const lang = setLang(code, persist);
   document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
   document.title = t('pageTitle');
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
@@ -1861,6 +1861,11 @@ function applyLanguage(code) {
   document.querySelectorAll('#fabricButtons .chip').forEach((c) => { c.textContent = tFabric(c.dataset.fabric); });
   const collapsed = panel.classList.contains('collapsed');
   panelToggle.textContent = collapsed ? t('panelOpen') : t('panelClose');
+  document.getElementById('dockHand').title = t('modeUntie');
+  document.getElementById('dockSquish').title = t('modeSquish');
+  document.getElementById('dockCut').title = t('modeCut');
+  document.getElementById('dockUndoCut').title = t('btnUndoCut');
+  document.getElementById('dockHealCuts').title = t('btnHealCuts');
   syncAudioUI();
   btnWebcam.textContent = state.webcamActive ? t('webcamStop') : (webcamStarting ? t('webcamStarting') : t('webcamStart'));
   if (hoveredRing && tooltip.classList.contains('show')) {
@@ -1869,7 +1874,14 @@ function applyLanguage(code) {
   }
 }
 
-document.querySelectorAll('#langButtons .lang-btn').forEach((b) => b.addEventListener('click', () => applyLanguage(b.dataset.lang)));
+document.querySelectorAll('#langButtons .lang-btn').forEach((b) => b.addEventListener('click', () => {
+  audio.unlock();
+  audio.playClick(1.04);
+  applyLanguage(b.dataset.lang, true);
+}));
+window.addEventListener('languagechange', () => {
+  if (!hasSavedLangPreference()) applyLanguage(detectBrowserLang(), false);
+});
 
 function syncUIButtons() {
   document.querySelectorAll('#garmentButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.garment === state.garmentId));
@@ -2182,7 +2194,7 @@ const panel = document.getElementById('controlPanel');
 const panelToggle = document.getElementById('panelToggle');
 panelToggle.addEventListener('click', () => { audio.unlock(); const c = panel.classList.toggle('collapsed'); panelToggle.textContent = c ? t('panelOpen') : t('panelClose'); audio.playClick(c ? 0.92 : 1.08); });
 syncAvatarUI();
-applyLanguage(getLang());
+applyLanguage(getLang(), false);
 
 function updateStats() {
   let verts = 0, cons = 0;

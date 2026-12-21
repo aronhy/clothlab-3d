@@ -882,20 +882,71 @@ export const I18N = {
   },
 };
 
-let currentLang = 'zh';
-try {
-  const saved = localStorage.getItem(LANG_STORAGE_KEY);
-  if (saved && I18N[saved]) currentLang = saved;
-} catch {}
+function mapLocaleToLang(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const s = raw.trim().toLowerCase().replace(/_/g, '-');
+  if (!s) return null;
+  const primary = s.split('-')[0];
+  if (primary === 'zh' || primary === 'yue' || primary === 'wuu') return 'zh';
+  if (primary === 'ja') return 'ja';
+  if (primary === 'ko') return 'ko';
+  if (primary === 'en') return 'en';
+  return null;
+}
+
+export function detectBrowserLang() {
+  const candidates = [];
+  try {
+    if (Array.isArray(navigator.languages)) candidates.push(...navigator.languages);
+    if (navigator.language) candidates.push(navigator.language);
+    if (navigator.userLanguage) candidates.push(navigator.userLanguage);
+    const intlLocale = Intl?.DateTimeFormat?.().resolvedOptions?.().locale;
+    if (intlLocale) candidates.push(intlLocale);
+  } catch {}
+  for (const loc of candidates) {
+    const mapped = mapLocaleToLang(loc);
+    if (mapped && I18N[mapped]) return mapped;
+  }
+  return 'en';
+}
+
+export function hasSavedLangPreference() {
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    return Boolean(saved && I18N[saved]);
+  } catch {
+    return false;
+  }
+}
+
+function resolveInitialLang() {
+  // 1. Explicit URL parameter override (?lang=en|zh|ja|ko)
+  try {
+    const q = new URLSearchParams(window.location.search).get('lang');
+    const qMapped = mapLocaleToLang(q);
+    if (qMapped && I18N[qMapped]) return qMapped;
+  } catch {}
+  // 2. Saved manual preference from a previous click
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved && I18N[saved]) return saved;
+  } catch {}
+  // 3. Automatic visitor browser/OS default language detection (falls back to 'en' globally)
+  return detectBrowserLang();
+}
+
+let currentLang = resolveInitialLang();
 
 export function getLang() {
   return currentLang;
 }
 
-export function setLang(code) {
+export function setLang(code, persist = true) {
   if (!I18N[code]) return currentLang;
   currentLang = code;
-  try { localStorage.setItem(LANG_STORAGE_KEY, code); } catch {}
+  if (persist) {
+    try { localStorage.setItem(LANG_STORAGE_KEY, code); } catch {}
+  }
   return currentLang;
 }
 
