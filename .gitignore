@@ -6,4 +6,5 @@ __pycache__/
 *.blend
 *.blend1
 *.log
+.cache/
 vendor/mediapipe/wasm/mask_tracker_wasm_*

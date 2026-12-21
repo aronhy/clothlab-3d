@@ -1,0 +1,11 @@
+mannequin_female.glb
+====================
+Sculpted anatomical faceless white porcelain female mannequin generated via
+scripts/build_anatomical_mannequin.py.
+
+Base human quad topology, morph targets, and rig definitions derived from:
+  MakeHuman / MPFB2 community base assets (base.obj, standard targets & default rig)
+  Source: https://github.com/makehumancommunity/makehuman
+          https://github.com/makehumancommunity/mpfb2
+  Asset License: CC0 1.0 Universal (Public Domain)
+  (All MakeHuman bundled assets and derived 3D outputs are explicitly released under CC0 1.0.)

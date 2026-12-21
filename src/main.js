@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=12';
 import { createFabricLibrary } from './textures.js?v=14';
-import { GARMENT_PRESETS } from './garments.js?v=15';
+import { GARMENT_PRESETS } from './garments.js?v=34';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=32';
@@ -15,7 +15,7 @@ import {
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=32';
+} from './character-creator.js?v=33';
 import { VrmAvatarController } from './vrm-avatar.js?v=32';
 
 const canvas = document.getElementById('viewport');
@@ -56,11 +56,11 @@ controls.maxDistance = 6.0;
 controls.maxPolarAngle = Math.PI * 0.495;
 controls.update();
 
-// Creamy soft studio lighting (luminous porcelain with gentle shadows, zero harsh black cast!)
-scene.add(new THREE.HemisphereLight(0xf7fbff, 0x7b8994, 1.18));
+// Sculptural gallery studio lighting (crisp directional relief on clavicles, joints & limbs while keeping luminous porcelain!)
+scene.add(new THREE.HemisphereLight(0xf7fbff, 0x6c7b88, 0.98));
 
-const keyLight = new THREE.DirectionalLight(0xffffff, 1.38);
-keyLight.position.set(1.2, 3.6, 2.9);
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.48);
+keyLight.position.set(1.55, 3.45, 2.75);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.set(2048, 2048);
 keyLight.shadow.camera.near = 0.5;
@@ -70,13 +70,38 @@ keyLight.shadow.camera.left = -sExt; keyLight.shadow.camera.right = sExt; keyLig
 keyLight.shadow.bias = -0.00025; keyLight.shadow.normalBias = 0.015; keyLight.shadow.radius = 6;
 scene.add(keyLight);
 
-const fillLight = new THREE.DirectionalLight(0xe4eff9, 0.92);
-fillLight.position.set(-2.4, 2.0, 1.8);
+const fillLight = new THREE.DirectionalLight(0xe4eff9, 0.78);
+fillLight.position.set(-2.5, 1.9, 1.7);
 scene.add(fillLight);
 
-const rimLight = new THREE.DirectionalLight(0xf5faff, 0.85);
-rimLight.position.set(-0.5, 2.4, -2.5);
+const rimLight = new THREE.DirectionalLight(0xf5faff, 0.96);
+rimLight.position.set(-0.6, 2.5, -2.5);
 scene.add(rimLight);
+
+// Procedural studio softbox PMREM envMap (traces subtle museum porcelain clearcoat highlights across every joint!)
+function createStudioSoftboxEnv(webglRenderer) {
+  const pmrem = new THREE.PMREMGenerator(webglRenderer);
+  pmrem.compileEquirectangularShader();
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x525e68);
+  const addPanel = (w, h, color, pos, lookAt) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }),
+    );
+    m.position.set(...pos);
+    m.lookAt(...lookAt);
+    envScene.add(m);
+  };
+  addPanel(5.5, 3.8, 0xffffff, [2.2, 4.2, 3.4], [0, 1, 0]);
+  addPanel(3.4, 4.5, 0xdbe8f5, [-4.2, 2.2, 2.4], [0, 1, 0]);
+  addPanel(4.2, 2.4, 0xf2f7fc, [-0.8, 3.4, -4.0], [0, 1, 0]);
+  addPanel(5.0, 5.0, 0x7a8894, [0, -2.6, 0], [0, 0, 0]);
+  const rt = pmrem.fromScene(envScene, 0.045);
+  pmrem.dispose();
+  return rt.texture;
+}
+const studioPorcelainEnv = createStudioSoftboxEnv(renderer);
 
 const floorAlphaCanvas = document.createElement('canvas');
 floorAlphaCanvas.width = 512; floorAlphaCanvas.height = 512;
@@ -207,9 +232,10 @@ const hairCache = new Map();
 let activeHairKey = 'none';
 let activeHairObj = null;
 
-// Creamy satin-porcelain finish with GPU vertex-shader body sculpting & synced shadow depth!
+// Creamy satin-porcelain finish with baked Vertex AO, studio softbox reflections & synced GPU sculpting!
 const porcelainMat = new THREE.MeshPhysicalMaterial({
-  color: 0xeff2f6, roughness: 0.22, metalness: 0.0, clearcoat: 0.30, clearcoatRoughness: 0.16, sheen: 0.14,
+  color: 0xf1f4f8, roughness: 0.24, metalness: 0.0, clearcoat: 0.34, clearcoatRoughness: 0.15, sheen: 0.14,
+  vertexColors: true, envMap: studioPorcelainEnv, envMapIntensity: 0.42,
 });
 attachBodyDeformShader(porcelainMat, bodyUniforms, false);
 const porcelainDepthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -445,7 +471,7 @@ async function loadAvatarAssets() {
 }
 
 async function loadFemaleMannequin() {
-  const v = '?v=18';
+  const v = '?v=34';
   const [collData, gltf] = await Promise.all([
     fetch(`./assets/colliders_female.json${v}`, { cache: 'no-store' }).then((r) => r.json()),
     loader.loadAsync(`./assets/mannequin_female.glb${v}`),
@@ -457,6 +483,8 @@ async function loadFemaleMannequin() {
     if (obj.isMesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
+      porcelainMat.vertexColors = Boolean(obj.geometry?.attributes?.color);
+      porcelainMat.needsUpdate = true;
       obj.material = porcelainMat;
       obj.customDepthMaterial = porcelainDepthMat;
       obj.frustumCulled = false;
@@ -763,8 +791,8 @@ const jiggleSim = {
 };
 
 function updateHipHitZones() {
-  const cL = evalBodyDeformCPU(0.088, 0.935, -0.095, avatar);
-  const cR = evalBodyDeformCPU(-0.088, 0.935, -0.095, avatar);
+  const cL = evalBodyDeformCPU(0.082, 0.955, -0.108, avatar);
+  const cR = evalBodyDeformCPU(-0.082, 0.955, -0.108, avatar);
   const scale = avatar.height * (0.92 + 0.14 * avatar.hips);
   hipHitL.position.set(cL.x, cL.y, cL.z);
   hipHitR.position.set(cR.x, cR.y, cR.z);
