@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=22" />
+  <link rel="stylesheet" href="./src/style.css?v=39" />
   <script type="importmap">
   {
     "imports": {
@@ -39,7 +39,21 @@
     </div>
   </div>
 
-  <button class="panel-toggle" id="panelToggle">控制面板</button>
+  <div class="top-actions">
+    <button class="audio-quick-btn active" id="quickAudioToggle" aria-label="音效开关" title="音效开">
+      <svg class="icon-sound-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+      </svg>
+      <svg class="icon-sound-off hidden" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="23" y1="9" x2="17" y2="15"></line>
+        <line x1="17" y1="9" x2="23" y2="15"></line>
+      </svg>
+    </button>
+    <button class="panel-toggle" id="panelToggle">控制面板</button>
+  </div>
 
   <aside class="panel collapsed" id="controlPanel">
     <div class="drawer-tabs" id="drawerTabs">
@@ -166,6 +180,10 @@
         <button class="btn" id="btnColliders" data-i18n="btnColliders">碰撞体</button>
         <button class="btn" id="btnWire" data-i18n="btnWire">线框</button>
         <button class="btn active" id="btnAudio">音效开</button>
+      </div>
+      <div class="slider-row" style="margin-top:8px;">
+        <div class="slider-head"><span data-i18n="audioVol">音效音量</span><span id="valAudioVol">78%</span></div>
+        <input type="range" id="sldAudioVol" min="0" max="100" step="2" value="78" />
       </div>
     </div>
 
@@ -335,7 +353,7 @@
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=38"></script>
+  <script type="module" src="./src/main.js?v=39"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

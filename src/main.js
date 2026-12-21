@@ -6,8 +6,8 @@ import { createFabricLibrary } from './textures.js?v=37';
 import { GARMENT_PRESETS } from './garments.js?v=38';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
-import { ClothAudio } from './audio.js?v=32';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=37';
+import { ClothAudio } from './audio.js?v=39';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=39';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -183,6 +183,16 @@ const state = {
 };
 
 const audio = new ClothAudio();
+state.audioEnabled = audio.enabled;
+audio.setFabric(state.fabricId);
+
+// Safely unlock Web Audio on the very first user gesture anywhere in the window
+const autoUnlockAudio = () => {
+  audio.unlock();
+  audio.setFabric(state.fabricId);
+};
+window.addEventListener('pointerdown', autoUnlockAudio, { capture: true, passive: true });
+window.addEventListener('keydown', autoUnlockAudio, { capture: true, passive: true });
 const fabricLib = createFabricLibrary();
 const loader = new GLTFLoader();
 const vrmCtrl = new VrmAvatarController(scene, renderer);
@@ -707,12 +717,14 @@ function attachGarmentRuntime(garmentObj) {
   syncUIButtons();
 }
 
-function loadGarment(garmentId, fabricId) {
+function loadGarment(garmentId, fabricId, playSfx = false) {
   state.garmentId = garmentId; state.fabricId = fabricId;
+  audio.setFabric(fabricId);
   document.getElementById('customFitPanel').classList.add('hidden');
   if (!collider) return;
   const preset = GARMENT_PRESETS.find((g) => g.id === garmentId) || GARMENT_PRESETS[0];
   attachGarmentRuntime(preset.build(collider, fabricLib[fabricId] || fabricLib.black_lace));
+  if (playSfx) audio.playSwitchGarment();
 }
 
 async function applyCustomImportFile(file, announce = true) {
@@ -748,7 +760,7 @@ function untieRingById(id) {
 function removeRingById(id) {
   if (!activeGarment) return;
   for (const p of activeGarment.pieces) p.removeFastenerById(id);
-  rebuildRings(); audio.playGrab(); showToast(t('toastPinRemoved'));
+  rebuildRings(); audio.playPinRemove(); showToast(t('toastPinRemoved'));
 }
 
 function addPinOnGarmentHit(hit) {
@@ -757,7 +769,7 @@ function addPinOnGarmentHit(hit) {
   const f = hit.piece.addFastenerAt(id, label, hit.point, 0.024);
   const rib = new RibbonTail({ parentCloth: hit.piece, anchorIdx: f.members[0].idx, fastenerId: id, segments: 8, segLen: 0.017, width: 0.008, color: 0x16171b, initialDir: [f.side === 'right' ? -0.15 : (f.side === 'left' ? 0.15 : 0), -1, 0.08] });
   activeGarment.ribbons.push(rib); garmentGroup.add(rib.mesh);
-  rebuildRings(); audio.playGrab();
+  rebuildRings(); audio.playPinAdd();
   showToast(t('toastPinAdded', { label }));
 }
 
@@ -775,7 +787,7 @@ function resetAll() {
     if (rv.strapMeshes) rv.strapMeshes.forEach((m) => { m.visible = true; });
     if (rv.cordLine) rv.cordLine.visible = true;
   }
-  audio.playGrab(); updateStats();
+  audio.playReset(); updateStats();
 }
 
 const raycaster = new THREE.Raycaster();
@@ -946,6 +958,7 @@ function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = 
       for (const { f } of activeRingDrag.rv.entries) f.pullVec.copy(clamped).multiplyScalar(0.45);
       handState.targetPos.copy(activeRingDrag.rv.curPos); handState.targetPinch = 1.0;
       activeRingDrag.pulledDist = Math.max(activeRingDrag.pulledDist, dist);
+      audio.playPullProgress(dist / 0.068);
       if (dist > 0.068) {
         const id = activeRingDrag.rv.id; activeRingDrag = null; controls.enabled = true;
         untieRingById(id); handState.targetPinch = 0.0;
@@ -1151,15 +1164,17 @@ document.getElementById('camClose').addEventListener('click', () => { if (state.
 const garmentButtonsEl = document.getElementById('garmentButtons');
 for (const g of GARMENT_PRESETS) {
   const b = document.createElement('button'); b.className = 'btn'; b.dataset.garment = g.id; b.textContent = tGarment(g.id);
-  b.addEventListener('click', () => loadGarment(g.id, state.fabricId));
+  b.addEventListener('click', () => { audio.unlock(); loadGarment(g.id, state.fabricId, true); });
   garmentButtonsEl.appendChild(b);
 }
 const fabricButtonsEl = document.getElementById('fabricButtons');
 for (const [id, spec] of Object.entries(fabricLib)) {
   const c = document.createElement('button'); c.className = 'chip'; c.dataset.fabric = id; c.textContent = tFabric(id, spec.label);
   c.addEventListener('click', () => {
+    audio.unlock();
     state.fabricId = id;
     if (activeGarment) for (const p of activeGarment.pieces) { p.material = spec.makeMaterial(); p.material.wireframe = state.wireframe; p.mesh.material = p.material; }
+    audio.playSwitchFabric(id);
     syncUIButtons();
   });
   fabricButtonsEl.appendChild(c);
@@ -1179,7 +1194,7 @@ function applyLanguage(code) {
   document.querySelectorAll('#fabricButtons .chip').forEach((c) => { c.textContent = tFabric(c.dataset.fabric); });
   const collapsed = panel.classList.contains('collapsed');
   panelToggle.textContent = collapsed ? t('panelOpen') : t('panelClose');
-  document.getElementById('btnAudio').textContent = state.audioEnabled ? t('audioOn') : t('audioOff');
+  syncAudioUI();
   btnWebcam.textContent = state.webcamActive ? t('webcamStop') : (webcamStarting ? t('webcamStarting') : t('webcamStart'));
   if (hoveredRing && tooltip.classList.contains('show')) {
     const fLabel = tFastener(hoveredRing.id, hoveredRing.label);
@@ -1196,8 +1211,8 @@ function syncUIButtons() {
   document.getElementById('pinTools').classList.toggle('hidden', state.mode !== 'pin');
 }
 
-document.querySelectorAll('#modeButtons .btn').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; syncUIButtons(); }));
-document.querySelectorAll('#cameraButtons .btn').forEach((b) => b.addEventListener('click', () => goToCamera(b.dataset.cam)));
+document.querySelectorAll('#modeButtons .btn').forEach((b) => b.addEventListener('click', () => { audio.unlock(); state.mode = b.dataset.mode; audio.playClick(1.06); syncUIButtons(); }));
+document.querySelectorAll('#cameraButtons .btn').forEach((b) => b.addEventListener('click', () => { audio.unlock(); audio.playCamera(); goToCamera(b.dataset.cam); }));
 document.getElementById('btnReset').addEventListener('click', () => { audio.unlock(); resetAll(); });
 document.getElementById('btnUntieNext').addEventListener('click', () => { audio.unlock(); const n = ringVisuals.find((r) => r.active); if (n) untieRingById(n.id); });
 document.getElementById('btnUntieLeft').addEventListener('click', () => { audio.unlock(); const r = ringVisuals.find((i) => i.active && i.side === 'right'); if (r) untieRingById(r.id); });
@@ -1242,9 +1257,48 @@ document.getElementById('btnWire').addEventListener('click', (e) => {
   if (activeGarment) { activeGarment.pieces.forEach((p) => { p.material.wireframe = state.wireframe; }); activeGarment.ribbons.forEach((r) => { r.material.wireframe = state.wireframe; }); }
   e.currentTarget.classList.toggle('active', state.wireframe);
 });
-document.getElementById('btnAudio').addEventListener('click', (e) => {
-  audio.unlock(); state.audioEnabled = !state.audioEnabled; audio.setEnabled(state.audioEnabled);
-  e.currentTarget.textContent = state.audioEnabled ? t('audioOn') : t('audioOff'); e.currentTarget.classList.toggle('active', state.audioEnabled);
+const btnAudio = document.getElementById('btnAudio');
+const quickAudioToggle = document.getElementById('quickAudioToggle');
+const sldAudioVol = document.getElementById('sldAudioVol');
+const valAudioVol = document.getElementById('valAudioVol');
+sldAudioVol.value = String(Math.round(audio.volume * 100));
+
+function syncAudioUI() {
+  const on = state.audioEnabled && audio.volume > 0.001;
+  const label = on ? t('audioOn') : t('audioOff');
+  btnAudio.textContent = label;
+  btnAudio.classList.toggle('active', on);
+  quickAudioToggle.classList.toggle('active', on);
+  quickAudioToggle.title = label;
+  quickAudioToggle.setAttribute('aria-label', label);
+  quickAudioToggle.querySelector('.icon-sound-on')?.classList.toggle('hidden', !on);
+  quickAudioToggle.querySelector('.icon-sound-off')?.classList.toggle('hidden', on);
+  valAudioVol.textContent = `${Math.round(audio.volume * 100)}%`;
+}
+
+function toggleAudioMute() {
+  audio.unlock();
+  state.audioEnabled = !state.audioEnabled;
+  if (state.audioEnabled && audio.volume <= 0.01) {
+    audio.setVolume(0.75);
+    sldAudioVol.value = '75';
+  }
+  audio.setEnabled(state.audioEnabled);
+  syncAudioUI();
+  if (state.audioEnabled) audio.playClick(1.18);
+}
+
+btnAudio.addEventListener('click', toggleAudioMute);
+quickAudioToggle.addEventListener('click', toggleAudioMute);
+sldAudioVol.addEventListener('input', () => {
+  audio.unlock();
+  const pct = parseFloat(sldAudioVol.value) || 0;
+  audio.setVolume(pct / 100);
+  if (pct > 0 && !state.audioEnabled) {
+    state.audioEnabled = true;
+    audio.setEnabled(true);
+  }
+  syncAudioUI();
 });
 // ---------- Character Creator UI Wiring ----------
 const skinSwatchesEl = document.getElementById('skinSwatches');
@@ -1406,7 +1460,7 @@ document.getElementById('btnShareAvatar').addEventListener('click', async () => 
 
 const panel = document.getElementById('controlPanel');
 const panelToggle = document.getElementById('panelToggle');
-panelToggle.addEventListener('click', () => { const c = panel.classList.toggle('collapsed'); panelToggle.textContent = c ? t('panelOpen') : t('panelClose'); });
+panelToggle.addEventListener('click', () => { audio.unlock(); const c = panel.classList.toggle('collapsed'); panelToggle.textContent = c ? t('panelOpen') : t('panelClose'); audio.playClick(c ? 0.92 : 1.08); });
 syncAvatarUI();
 applyLanguage(getLang());
 
@@ -1495,7 +1549,21 @@ function animate(now) {
     const params = { substeps: 10, gravity: state.gravity, airDrag: 0.11, stretchCompliance: 0.000018, bendCompliance: Math.max(0.00015, bendComp), windX: wx, windY: wy, windZ: wz };
     for (const p of activeGarment.pieces) p.step(simDt, params, collider, simHits);
     for (const r of activeGarment.ribbons) r.step(simDt, params, collider);
-    audio.updateRustle(simHits.count, simHits.count > 0 ? simHits.speed / simHits.count : 0);
+    let speedSum = 0, speedSamples = 0;
+    for (const p of activeGarment.pieces) {
+      const pos = p.pos, prev = p.prevPos;
+      for (let i = 0; i < p.count; i += 4) {
+        const i3 = i * 3;
+        speedSum += Math.hypot(pos[i3] - prev[i3], pos[i3 + 1] - prev[i3 + 1], pos[i3 + 2] - prev[i3 + 2]);
+        speedSamples++;
+      }
+    }
+    audio.updatePhysics({
+      hitCount: simHits.count,
+      avgSlideSpeed: simHits.count > 0 ? simHits.speed / simHits.count : 0,
+      clothSpeed: speedSamples > 0 ? speedSum / speedSamples : 0,
+      windMag: Math.hypot(wx, wy, wz),
+    });
   }
 
   // Every active ring literally tracks the live swinging tip of its soft RibbonTail!
