@@ -6,8 +6,8 @@ import { createFabricLibrary } from './textures.js?v=14';
 import { GARMENT_PRESETS } from './garments.js?v=15';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
-import { ClothAudio } from './audio.js?v=30';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=30';
+import { ClothAudio } from './audio.js?v=31';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=31';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -15,8 +15,8 @@ import {
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=30';
-import { VrmAvatarController } from './vrm-avatar.js?v=30';
+} from './character-creator.js?v=31';
+import { VrmAvatarController } from './vrm-avatar.js?v=31';
 
 const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -790,17 +790,17 @@ function triggerHipPat(side = null, hitPoint = null) {
   const other = s === 'L' ? jiggleSim.R : jiggleSim.L;
   const sSign = s === 'L' ? 1 : -1;
 
-  // Crisp inward press then juicy underdamped rebound + sympathetic counter-wave!
-  primary.pos.z += 0.016 * amp;
-  primary.vel.x += sSign * 0.40 * amp;
-  primary.vel.y += 0.42 * amp;
-  primary.vel.z -= 1.48 * amp;
+  // Crisp inward press then juicy underdamped rebound (clamped cleanly so hips never pierce skirt!)
+  primary.pos.z += 0.011 * amp;
+  primary.vel.x += sSign * 0.24 * amp;
+  primary.vel.y += 0.24 * amp;
+  primary.vel.z -= 0.72 * amp;
 
-  other.vel.x -= sSign * 0.20 * amp;
-  other.vel.y += 0.20 * amp;
-  other.vel.z -= 0.56 * amp;
+  other.vel.x -= sSign * 0.12 * amp;
+  other.vel.y += 0.11 * amp;
+  other.vel.z -= 0.28 * amp;
 
-  // Ripple nearby cloth vertices if wearing a skirt/dress/sarong
+  // Push nearby skirt vertices cleanly outward (-Z) so lace rides OVER the bouncing hip with zero poke-through
   const imp = hitPoint || (s === 'L' ? hipHitL.position : hipHitR.position);
   if (activeGarment) {
     for (const p of activeGarment.pieces) {
@@ -810,11 +810,12 @@ function triggerHipPat(side = null, hitPoint = null) {
         const dy = p.pos[i3 + 1] - imp.y;
         const dz = p.pos[i3 + 2] - imp.z;
         const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 < 0.036) {
-          const w = (1.0 - Math.sqrt(d2) / 0.19) * 0.0085 * amp;
-          p.prevPos[i3] -= sSign * w * 0.35;
-          p.prevPos[i3 + 1] -= w * 0.25;
-          p.prevPos[i3 + 2] += w;
+        if (d2 < 0.045) {
+          const w = (1.0 - Math.sqrt(d2) / 0.212) * 0.018 * amp;
+          p.pos[i3 + 2] -= w * 0.9;
+          p.prevPos[i3] -= sSign * w * 0.25;
+          p.prevPos[i3 + 1] -= w * 0.20;
+          p.prevPos[i3 + 2] += w * 0.55;
         }
       }
     }
@@ -837,8 +838,8 @@ function triggerHipPat(side = null, hitPoint = null) {
 }
 
 function stepGluteJiggle(dt) {
-  const k = 132.0;
-  const c = 5.4;
+  const k = 148.0;
+  const c = 6.0;
   for (const side of ['L', 'R']) {
     const j = jiggleSim[side];
     const ax = -k * j.pos.x - c * j.vel.x;
@@ -846,7 +847,7 @@ function stepGluteJiggle(dt) {
     const az = -k * j.pos.z - c * j.vel.z;
     j.vel.x += ax * dt; j.vel.y += ay * dt; j.vel.z += az * dt;
     j.pos.x += j.vel.x * dt; j.pos.y += j.vel.y * dt; j.pos.z += j.vel.z * dt;
-    j.pos.clampLength(0, 0.068);
+    j.pos.clampLength(0, 0.026);
   }
   bodyUniforms.uGluteJiggleL.value.copy(jiggleSim.L.pos);
   bodyUniforms.uGluteJiggleR.value.copy(jiggleSim.R.pos);
