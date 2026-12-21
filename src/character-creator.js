@@ -10,14 +10,14 @@ import * as THREE from 'three';
  */
 
 export const SKIN_FINISHES = {
-  porcelain:  { labelKey: 'skinPorcelain',  color: 0xf0f3f7, roughness: 0.24, metalness: 0.0,  clearcoat: 0.34, clearcoatRoughness: 0.15, sheen: 0.14, sheenRoughness: 0.45, sheenColor: 0xffffff, envMapIntensity: 0.42, blushAlpha: 0.0,  swatch: 'radial-gradient(circle at 35% 30%, #ffffff 0%, #eef2f7 60%, #cfd8e3 100%)' },
-  fair:       { labelKey: 'skinFair',       color: 0xf7e4da, roughness: 0.47, metalness: 0.0,  clearcoat: 0.08, clearcoatRoughness: 0.42, sheen: 0.36, sheenRoughness: 0.56, sheenColor: 0xffd2c9, envMapIntensity: 0.24, blushAlpha: 0.28, swatch: 'radial-gradient(circle at 35% 30%, #fff3ec 0%, #f5dfd3 62%, #dfb9a7 100%)' },
-  ivory:      { labelKey: 'skinIvory',      color: 0xf0d2bc, roughness: 0.49, metalness: 0.0,  clearcoat: 0.09, clearcoatRoughness: 0.44, sheen: 0.38, sheenRoughness: 0.56, sheenColor: 0xffc8b0, envMapIntensity: 0.24, blushAlpha: 0.30, swatch: 'radial-gradient(circle at 35% 30%, #fbe6d4 0%, #eccab1 62%, #cfa284 100%)' },
-  peach:      { labelKey: 'skinPeach',      color: 0xe9bfa4, roughness: 0.48, metalness: 0.0,  clearcoat: 0.11, clearcoatRoughness: 0.40, sheen: 0.42, sheenRoughness: 0.54, sheenColor: 0xffac94, envMapIntensity: 0.25, blushAlpha: 0.36, swatch: 'radial-gradient(circle at 35% 30%, #f7d5be 0%, #e5b597 62%, #c2896a 100%)' },
-  honey:      { labelKey: 'skinHoney',      color: 0xd59f79, roughness: 0.45, metalness: 0.0,  clearcoat: 0.14, clearcoatRoughness: 0.36, sheen: 0.42, sheenRoughness: 0.52, sheenColor: 0xf4b280, envMapIntensity: 0.28, blushAlpha: 0.22, swatch: 'radial-gradient(circle at 35% 30%, #e8bc99 0%, #d29970 62%, #a86f49 100%)' },
-  bronze:     { labelKey: 'skinBronze',     color: 0xb1724c, roughness: 0.41, metalness: 0.02, clearcoat: 0.18, clearcoatRoughness: 0.32, sheen: 0.44, sheenRoughness: 0.50, sheenColor: 0xe39966, envMapIntensity: 0.32, blushAlpha: 0.14, swatch: 'radial-gradient(circle at 35% 30%, #cb8f68 0%, #aa6b44 62%, #7c4627 100%)' },
-  cocoa:      { labelKey: 'skinCocoa',      color: 0x704531, roughness: 0.38, metalness: 0.03, clearcoat: 0.22, clearcoatRoughness: 0.28, sheen: 0.46, sheenRoughness: 0.48, sheenColor: 0xc27b52, envMapIntensity: 0.36, blushAlpha: 0.08, swatch: 'radial-gradient(circle at 35% 30%, #925f46 0%, #6b402c 62%, #472719 100%)' },
-  obsidian:   { labelKey: 'skinObsidian',   color: 0x20242c, roughness: 0.20, metalness: 0.16, clearcoat: 0.62, clearcoatRoughness: 0.14, sheen: 0.16, sheenRoughness: 0.42, sheenColor: 0x7c8ea6, envMapIntensity: 0.52, blushAlpha: 0.0,  swatch: 'radial-gradient(circle at 35% 30%, #485262 0%, #232832 62%, #0e1116 100%)' },
+  porcelain:  { labelKey: 'skinPorcelain',  color: 0xf0f3f7, roughness: 0.24, metalness: 0.0,  clearcoat: 0.34, clearcoatRoughness: 0.15, sheen: 0.14, sheenRoughness: 0.45, sheenColor: 0xffffff, sssColor: 0x000000, sssStrength: 0.00, envMapIntensity: 0.42, blushAlpha: 0.0,  swatch: 'radial-gradient(circle at 35% 30%, #ffffff 0%, #eef2f7 60%, #cfd8e3 100%)' },
+  fair:       { labelKey: 'skinFair',       color: 0xffece2, roughness: 0.46, metalness: 0.0,  clearcoat: 0.09, clearcoatRoughness: 0.40, sheen: 0.42, sheenRoughness: 0.54, sheenColor: 0xffd0c4, sssColor: 0xf28b78, sssStrength: 0.08, envMapIntensity: 0.22, blushAlpha: 0.28, swatch: 'radial-gradient(circle at 35% 30%, #fff4ee 0%, #f8dfd2 62%, #dfb6a3 100%)' },
+  ivory:      { labelKey: 'skinIvory',      color: 0xfbe0ca, roughness: 0.48, metalness: 0.0,  clearcoat: 0.10, clearcoatRoughness: 0.42, sheen: 0.44, sheenRoughness: 0.54, sheenColor: 0xffc4a6, sssColor: 0xe67c5e, sssStrength: 0.10, envMapIntensity: 0.22, blushAlpha: 0.30, swatch: 'radial-gradient(circle at 35% 30%, #ffebd8 0%, #f1ccb0 62%, #d19e7e 100%)' },
+  peach:      { labelKey: 'skinPeach',      color: 0xf6ccb0, roughness: 0.47, metalness: 0.0,  clearcoat: 0.12, clearcoatRoughness: 0.38, sheen: 0.46, sheenRoughness: 0.52, sheenColor: 0xffa68c, sssColor: 0xd9664d, sssStrength: 0.11, envMapIntensity: 0.24, blushAlpha: 0.36, swatch: 'radial-gradient(circle at 35% 30%, #fbd9c2 0%, #e9b696 62%, #c48766 100%)' },
+  honey:      { labelKey: 'skinHoney',      color: 0xe2ab80, roughness: 0.44, metalness: 0.0,  clearcoat: 0.15, clearcoatRoughness: 0.34, sheen: 0.46, sheenRoughness: 0.50, sheenColor: 0xf7b278, sssColor: 0xb85830, sssStrength: 0.11, envMapIntensity: 0.28, blushAlpha: 0.22, swatch: 'radial-gradient(circle at 35% 30%, #efc29d 0%, #d89c6f 62%, #a96d46 100%)' },
+  bronze:     { labelKey: 'skinBronze',     color: 0xc27e54, roughness: 0.40, metalness: 0.02, clearcoat: 0.20, clearcoatRoughness: 0.30, sheen: 0.48, sheenRoughness: 0.48, sheenColor: 0xe89c64, sssColor: 0x913c1c, sssStrength: 0.12, envMapIntensity: 0.32, blushAlpha: 0.14, swatch: 'radial-gradient(circle at 35% 30%, #d4946a 0%, #b37046 62%, #7f4626 100%)' },
+  cocoa:      { labelKey: 'skinCocoa',      color: 0x7e4d36, roughness: 0.37, metalness: 0.03, clearcoat: 0.24, clearcoatRoughness: 0.26, sheen: 0.50, sheenRoughness: 0.46, sheenColor: 0xc97e54, sssColor: 0x5c2414, sssStrength: 0.12, envMapIntensity: 0.36, blushAlpha: 0.08, swatch: 'radial-gradient(circle at 35% 30%, #9b644a 0%, #744530 62%, #4a281a 100%)' },
+  obsidian:   { labelKey: 'skinObsidian',   color: 0x20242c, roughness: 0.20, metalness: 0.16, clearcoat: 0.62, clearcoatRoughness: 0.14, sheen: 0.16, sheenRoughness: 0.42, sheenColor: 0x7c8ea6, sssColor: 0x000000, sssStrength: 0.00, envMapIntensity: 0.52, blushAlpha: 0.0,  swatch: 'radial-gradient(circle at 35% 30%, #485262 0%, #232832 62%, #0e1116 100%)' },
 };
 
 const LEGACY_SKIN_ALIAS = {
@@ -138,7 +138,7 @@ export function computeBodyMetrics(p) {
   const wDelta = w - 1.0;
 
   const bustCm = Math.round(86 * hScale * (1 + wDelta * 0.32) * (1 + (bust - 1.0) * 0.38));
-  const underbustCm = Math.round(71 * hScale * (1 + wDelta * 0.30) * (1 + (waist - 1.0) * 0.14));
+  const underbustCm = Math.round(72 * hScale * (1 + wDelta * 0.30) * (1 + (waist - 1.0) * 0.10));
   const waistCm = Math.round(60 * hScale * (1 + wDelta * 0.42) * (1 + (waist - 1.0) * 0.46));
   const hipsCm = Math.round(90 * hScale * (1 + wDelta * 0.38) * (1 + (hips - 1.0) * 0.42));
   const shoulderCm = Math.round(38 * hScale * (1 + wDelta * 0.12) * (1 + (shoulders - 1.0) * 0.42));
@@ -148,11 +148,11 @@ export function computeBodyMetrics(p) {
   let cup = 'A';
   if (diff < 9.5) cup = 'AA';
   else if (diff < 12.0) cup = 'A';
-  else if (diff < 14.5) cup = 'B';
-  else if (diff < 17.0) cup = 'C';
-  else if (diff < 19.5) cup = 'D';
-  else if (diff < 22.0) cup = 'E';
-  else if (diff < 24.5) cup = 'F';
+  else if (diff < 14.0) cup = 'B';
+  else if (diff < 17.5) cup = 'C';
+  else if (diff < 20.5) cup = 'D';
+  else if (diff < 24.5) cup = 'E';
+  else if (diff < 27.5) cup = 'F';
   else cup = 'G';
 
   const shapeMass = 1.0 + (bust - 1.0) * 0.11 + (waist - 1.0) * 0.18 + (hips - 1.0) * 0.20 + (shoulders - 1.0) * 0.06;
@@ -372,7 +372,7 @@ export function applyAvatarToCollider(baseData, p, collider) {
   collider.neckY = evalBodyDeformCPU(0, baseData.neckY ?? 1.502, 0, p).y;
 }
 
-const GLSL_DEFORM_FUNC = /* glsl */ `
+export const GLSL_DEFORM_FUNC = /* glsl */ `
 uniform float uHeight;
 uniform float uWeight;
 uniform float uBust;
@@ -656,7 +656,7 @@ export function createBodyUniforms(avatar) {
     uHips:          { value: avatar.hips },
     uShoulders:     { value: avatar.shoulders },
     uLegs:          { value: avatar.legs },
-    uHideBlankHead: { value: avatar.headMode === 'vrm_head' ? 2.0 : (avatar.headMode === 'sculpt' ? 1.0 : 0.0) },
+    uHideBlankHead: { value: 0.0 },
     uGluteJiggleL:  { value: new THREE.Vector3() },
     uGluteJiggleR:  { value: new THREE.Vector3() },
     uSquishCenter0: { value: new THREE.Vector3() },
@@ -712,7 +712,7 @@ export function attachBodyDeformShader(material, uniforms, isDepth = false) {
   material.customProgramCacheKey = () => (isDepth ? 'cl_body_depth_v4' : 'cl_body_pbr_v4');
 }
 
-export function updateBodyUniforms(uniforms, avatar) {
+export function updateBodyUniforms(uniforms, avatar, vrmReady = false, sculptReady = false) {
   uniforms.uHeight.value = avatar.height;
   uniforms.uWeight.value = avatar.weight ?? 1.0;
   uniforms.uBust.value = avatar.bust;
@@ -720,7 +720,9 @@ export function updateBodyUniforms(uniforms, avatar) {
   uniforms.uHips.value = avatar.hips;
   uniforms.uShoulders.value = avatar.shoulders;
   uniforms.uLegs.value = avatar.legs;
-  uniforms.uHideBlankHead.value = avatar.headMode === 'vrm_head' ? 2.0 : (avatar.headMode === 'sculpt' ? 1.0 : 0.0);
+  uniforms.uHideBlankHead.value = (avatar.headMode === 'vrm_head' && vrmReady)
+    ? 2.0
+    : ((avatar.headMode === 'sculpt' && sculptReady) ? 1.0 : 0.0);
 }
 
 /**

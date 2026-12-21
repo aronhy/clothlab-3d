@@ -3,11 +3,11 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=46';
 import { createFabricLibrary } from './textures.js?v=52';
-import { GARMENT_PRESETS, pickRandomLook } from './garments.js?v=52';
+import { GARMENT_PRESETS, pickRandomLook } from './garments.js?v=58';
 import { importCustomGarmentFile } from './cloth-importer.js?v=46';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=52';
-import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=55';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=59';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS, computeBodyMetrics,
@@ -16,8 +16,9 @@ import {
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=54';
+} from './character-creator.js?v=59';
 import { VrmAvatarController } from './vrm-avatar.js?v=32';
+import { CreatorPassExporter } from './creator-export.js?v=59';
 
 const canvas = document.getElementById('viewport');
 const fxCanvas = document.getElementById('fxOverlay');
@@ -168,7 +169,7 @@ function stepAndDrawFxOverlay(dt) {
 const isMobileViewport = () => window.innerWidth <= 768;
 const isTouchPrimary = () => window.matchMedia?.('(pointer: coarse)')?.matches || isMobileViewport();
 const isLandscapePhone = () => window.innerHeight <= 520;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchPrimary() ? 1.75 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -191,7 +192,8 @@ const bgMat = new THREE.ShaderMaterial({
   vertexShader: `varying vec3 vWorldPos; void main() { vec4 wp = modelMatrix * vec4(position, 1.0); vWorldPos = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
   fragmentShader: `uniform vec3 cTop; uniform vec3 cMid; uniform vec3 cBot; varying vec3 vWorldPos; void main() { float h = normalize(vWorldPos).y; vec3 col = mix(cBot, cMid, smoothstep(-0.22, 0.10, h)); col = mix(col, cTop, smoothstep(0.10, 0.72, h)); gl_FragColor = vec4(col, 1.0); }`,
 });
-scene.add(new THREE.Mesh(bgGeo, bgMat));
+const bgMesh = new THREE.Mesh(bgGeo, bgMat);
+scene.add(bgMesh);
 
 const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.05, 50);
 camera.position.set(0.0, 1.08, 3.22);
@@ -415,8 +417,9 @@ function buildStageRing(radius, thickness, opacity) {
   m.position.y = 0.0012;
   return m;
 }
-scene.add(buildStageRing(0.56, 0.0040, 0.42));
-scene.add(buildStageRing(0.60, 0.0015, 0.22));
+const stageDecorGroup = new THREE.Group();
+stageDecorGroup.add(buildStageRing(0.56, 0.0040, 0.42));
+stageDecorGroup.add(buildStageRing(0.60, 0.0015, 0.22));
 {
   const pts = [];
   for (let i = 0; i < 48; i++) {
@@ -425,17 +428,16 @@ scene.add(buildStageRing(0.60, 0.0015, 0.22));
     pts.push(new THREE.Vector3(Math.cos(a) * 0.56, 0.0013, Math.sin(a) * 0.56));
     pts.push(new THREE.Vector3(Math.cos(a) * (0.56 + len), 0.0013, Math.sin(a) * (0.56 + len)));
   }
-  scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf5f9fd, transparent: true, opacity: 0.26 })));
+  stageDecorGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xf5f9fd, transparent: true, opacity: 0.26 })));
 }
+scene.add(stageDecorGroup);
 
 const CAMERA_PRESETS = {
   full:  { pos: new THREE.Vector3(0.0, 1.08, 3.22), target: new THREE.Vector3(0.0, 0.94, 0.0) },
-  face:  { pos: new THREE.Vector3(0.0, 1.71, 0.56), target: new THREE.Vector3(0.0, 1.69, 0.01) },
   waist: { pos: new THREE.Vector3(0.0, 0.98, 1.26), target: new THREE.Vector3(0.0, 0.88, 0.0) },
   upper: { pos: new THREE.Vector3(0.0, 1.48, 1.56), target: new THREE.Vector3(0.0, 1.38, 0.0) },
   back:  { pos: new THREE.Vector3(0.0, 1.08, -2.42), target: new THREE.Vector3(0.0, 0.96, 0.0) },
   top:   { pos: new THREE.Vector3(0.18, 1.72, 0.92), target: new THREE.Vector3(0.0, 0.06, 0.02) },
-  feet:  { pos: new THREE.Vector3(0.06, 0.28, 0.56), target: new THREE.Vector3(0.0, 0.03, -0.04) },
   side:  { pos: new THREE.Vector3(2.55, 1.06, 0.52), target: new THREE.Vector3(0.0, 0.94, 0.0) },
 };
 let activeCamKey = 'full';
@@ -594,6 +596,8 @@ function showToast(msg, ms = 2400) {
 }
 
 const avatar = loadSavedAvatar();
+avatar.headMode = 'blank';
+avatar.hair = 'none';
 if (!SKIN_FINISHES[avatar.skin]) avatar.skin = DEFAULT_AVATAR.skin;
 if (typeof avatar.weight !== 'number' || Number.isNaN(avatar.weight)) avatar.weight = 1.0;
 const loadedFromShareHash = window.location.hash.includes('avatar=');
@@ -606,7 +610,7 @@ const LAST_RANDOM_GARMENT_KEY = 'clothlab_last_garment';
     state.garmentId = qGarment;
     const preset = GARMENT_PRESETS.find((g) => g.id === qGarment);
     state.fabricId = (qFabric && fabricLib[qFabric]) ? qFabric : (preset?.defaultFabric || 'black_lace');
-  } else if (loadedFromShareHash && avatar.garmentId) {
+  } else if (loadedFromShareHash && avatar.garmentId && GARMENT_PRESETS.some((g) => g.id === avatar.garmentId)) {
     state.garmentId = avatar.garmentId;
     if (avatar.fabricId && fabricLib[avatar.fabricId]) state.fabricId = avatar.fabricId;
   } else {
@@ -629,6 +633,7 @@ let avatarMeta = null;
 const avatarHeadGroup = new THREE.Group();
 scene.add(avatarHeadGroup);
 let sculptHeadMesh = null;
+let sculptAssetsPromise = null;
 let makeupCanvas = null;
 let makeupTex = null;
 const sculptHeadMat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.24, metalness: 0.0, clearcoat: 0.24, clearcoatRoughness: 0.18, sheen: 0.14 });
@@ -658,6 +663,8 @@ function applySkinAndFaceVisuals() {
   porcelainMat.sheen = skinSpec.sheen;
   porcelainMat.sheenRoughness = skinSpec.sheenRoughness ?? 0.50;
   porcelainMat.sheenColor.setHex(skinSpec.sheenColor ?? 0xffffff);
+  porcelainMat.emissive.setHex(skinSpec.sssColor ?? 0x000000);
+  porcelainMat.emissiveIntensity = skinSpec.sssStrength ?? 0.0;
   porcelainMat.envMapIntensity = skinSpec.envMapIntensity ?? 0.32;
 
   sculptHeadMat.roughness = skinSpec.roughness;
@@ -667,6 +674,8 @@ function applySkinAndFaceVisuals() {
   sculptHeadMat.sheen = skinSpec.sheen;
   sculptHeadMat.sheenRoughness = skinSpec.sheenRoughness ?? 0.50;
   if (sculptHeadMat.sheenColor) sculptHeadMat.sheenColor.setHex(skinSpec.sheenColor ?? 0xffffff);
+  sculptHeadMat.emissive.setHex(skinSpec.sssColor ?? 0x000000);
+  sculptHeadMat.emissiveIntensity = skinSpec.sssStrength ?? 0.0;
 
   const hSpec = HAIR_COLORS[avatar.hairColor] || HAIR_COLORS.black;
   hairMat.color.setHex(hSpec.color === null ? skinSpec.color : hSpec.color);
@@ -750,26 +759,29 @@ function getMannequinNeckWorld() {
 }
 
 function applyAvatarBody(rebuildCloth = false) {
-  updateBodyUniforms(bodyUniforms, avatar);
+  const vrmReady = Boolean(vrmCtrl.vrm);
+  const sculptReady = Boolean(sculptHeadMesh);
+  updateBodyUniforms(bodyUniforms, avatar, vrmReady, sculptReady);
   const ht = getHeadRigTransform(avatar);
   avatarHeadGroup.position.set(0, ht.posY, 0);
   avatarHeadGroup.scale.setScalar(ht.scale);
   const isVrmFull = avatar.headMode === 'vrm_full';
+  const isVrmFullActive = isVrmFull && vrmReady;
   const isVrmHead = avatar.headMode === 'vrm_head';
-  const showSculpt = avatar.headMode === 'sculpt';
+  const showSculpt = avatar.headMode === 'sculpt' && sculptReady;
 
-  if (mannequinRoot) mannequinRoot.visible = !isVrmFull;
-  garmentGroup.visible = !isVrmFull;
-  ringGroup.visible = !isVrmFull;
-  avatarHeadGroup.visible = !isVrmFull && !isVrmHead;
+  if (mannequinRoot) mannequinRoot.visible = !isVrmFullActive;
+  garmentGroup.visible = !isVrmFullActive;
+  ringGroup.visible = !isVrmFullActive;
+  avatarHeadGroup.visible = !isVrmFullActive && !(isVrmHead && vrmReady);
   if (sculptHeadMesh) {
     sculptHeadMesh.visible = showSculpt;
     if (leftEyeGrp) leftEyeGrp.visible = showSculpt;
     if (rightEyeGrp) rightEyeGrp.visible = showSculpt;
   }
-  if (isVrmHead) {
+  if (isVrmHead && vrmReady) {
     vrmCtrl.syncToMannequin(getMannequinNeckWorld());
-  } else if (!isVrmFull) {
+  } else if (!isVrmFullActive) {
     vrmCtrl.setMode('off');
   }
   if (baseColliderData && collider) {
@@ -778,11 +790,11 @@ function applyAvatarBody(rebuildCloth = false) {
     if (colliderDebugGroup) {
       scene.remove(colliderDebugGroup);
       colliderDebugGroup = collider.buildDebugGroup();
-      colliderDebugGroup.visible = state.showColliders && !isVrmFull;
+      colliderDebugGroup.visible = state.showColliders && !isVrmFullActive;
       scene.add(colliderDebugGroup);
     }
   }
-  if (rebuildCloth && activeGarment && state.garmentId !== 'custom_imported' && !isVrmFull) {
+  if (rebuildCloth && activeGarment && state.garmentId !== 'custom_imported' && !isVrmFullActive) {
     const allTied = ringVisuals.length > 0 && ringVisuals.every((r) => r.active);
     const noCuts = activeGarment.pieces.every((p) => p.cutCount === 0);
     if (allTied && noCuts) loadGarment(state.garmentId, state.fabricId);
@@ -808,6 +820,16 @@ async function activateHeadMode(mode, focusFace = false) {
       avatar.headMode = 'blank';
       vrmCtrl.setMode('off');
       showToast(t('toastVrmFail', { msg: err.message }), 3600);
+    }
+  } else if (mode === 'sculpt') {
+    vrmCtrl.setMode('off');
+    if (!sculptHeadMesh) {
+      try {
+        await ensureSculptAssetsLoaded();
+      } catch (err) {
+        console.warn('Sculpt head load failed:', err);
+        avatar.headMode = 'blank';
+      }
     }
   } else {
     vrmCtrl.setMode('off');
@@ -837,6 +859,17 @@ async function loadUserVrmFile(file) {
   } catch (err) {
     showToast(t('toastVrmFail', { msg: err.message }), 3800);
   }
+}
+
+function ensureSculptAssetsLoaded() {
+  if (sculptHeadMesh) return Promise.resolve();
+  if (!sculptAssetsPromise) {
+    sculptAssetsPromise = loadAvatarAssets().catch((err) => {
+      sculptAssetsPromise = null;
+      throw err;
+    });
+  }
+  return sculptAssetsPromise;
 }
 
 async function loadAvatarAssets() {
@@ -912,6 +945,9 @@ async function loadFemaleMannequin() {
   applySkinAndFaceVisuals();
   applyAvatarBody(false);
   loadGarment(state.garmentId || 'lace_ensemble', state.fabricId);
+  if (avatar.headMode === 'vrm_head' || avatar.headMode === 'vrm_full' || avatar.headMode === 'sculpt') {
+    activateHeadMode(avatar.headMode, false);
+  }
   if (loadedFromShareHash) showToast(t('toastAvatarLoaded'), 2800);
 }
 
@@ -1878,42 +1914,11 @@ function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = 
         const ch = getClothHit(); renderer.domElement.style.cursor = ch ? 'cell' : 'default';
         if (ch) handState.targetPos.copy(ch.point);
       } else {
-        const hh = getHipHit();
-        if (hh && clientX !== null) {
-          renderer.domElement.style.cursor = 'pointer';
-          handState.targetPos.set(hh.point.x, hh.point.y, hh.point.z - 0.02);
-          tooltip.textContent = t('tipPat');
-          tooltip.style.left = `${clientX}px`; tooltip.style.top = `${clientY}px`; tooltip.classList.add('show');
-        } else {
-          renderer.domElement.style.cursor = 'default'; raycaster.setFromCamera(pointerNDC, camera);
-          const p = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(0, 0.94, 0.22));
-          if (raycaster.ray.intersectPlane(p, tmpVec)) handState.targetPos.copy(tmpVec);
-        }
+        renderer.domElement.style.cursor = 'default'; raycaster.setFromCamera(pointerNDC, camera);
+        const p = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(0, 0.94, 0.22));
+        if (raycaster.ray.intersectPlane(p, tmpVec)) handState.targetPos.copy(tmpVec);
       }
       handState.targetPinch = 0.0;
-    }
-  } else if (state.mode === 'squish') {
-    const mh = getMannequinHit();
-    if (mh) {
-      renderer.domElement.style.cursor = 'grab';
-      handState.targetPos.copy(mh.point).addScaledVector(mh.normal, 0.014);
-      handState.targetPinch = 0.22;
-      squishHaloGroup.position.copy(mh.point).addScaledVector(mh.normal, 0.004);
-      squishHaloGroup.quaternion.setFromUnitVectors(squishZAxis, mh.normal);
-      squishHaloMat.color.setHex(0x62f5c8);
-      squishHaloTargetOp = 0.58;
-      squishHaloScale = mh.radius / 0.104;
-      squishHaloPress = 0.0;
-      if (clientX !== null) {
-        tooltip.textContent = t('tipSquish');
-        tooltip.style.left = `${clientX}px`; tooltip.style.top = `${clientY}px`; tooltip.classList.add('show');
-      }
-    } else {
-      renderer.domElement.style.cursor = 'default';
-      squishHaloTargetOp = 0.0;
-      squishHaloPress = 0.0;
-      handState.targetPinch = 0.0;
-      tooltip.classList.remove('show');
     }
   } else if (state.mode === 'cut') {
     squishHaloTargetOp = 0.0;
@@ -1969,49 +1974,6 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0, isTouch = false) {
       renderer.domElement.style.cursor = 'grabbing'; tooltip.classList.remove('show');
       return true;
     }
-    const hh = getHipHit();
-    if (hh) {
-      triggerHipPat(hh.side, hh.point);
-      if (isTouch) handState.visible = false;
-      return true;
-    }
-  }
-  if (state.mode === 'squish') {
-    const mh = getMannequinHit();
-    if (mh) {
-      const slot = claimSquishSlot();
-      const feel = SQUISH_FEEL_PRESETS[state.squishFeel] || SQUISH_FEEL_PRESETS.natural;
-      const amp = Math.max(0.22, state.jiggle) * mh.softness * feel.depth;
-      controls.enabled = false;
-      slot.active = true;
-      slot.held = true;
-      slot.age = 0;
-      slot.radius = mh.radius;
-      slot.softness = mh.softness;
-      slot.kMul = mh.kMul;
-      slot.cMul = mh.cMul;
-      slot.center.copy(mh.point);
-      slot.normal.copy(mh.normal);
-      slot.axis.copy(computeTangentAxis(mh.normal, null));
-      slot.waveAmp = 0;
-      slot.wavePhase = 0;
-      slot.targetDisp.copy(mh.normal).multiplyScalar(-Math.min(0.028, 0.018 * amp));
-      slot.targetPinch = Math.min(0.50, 0.28 * amp);
-      dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), mh.point);
-      raycaster.setFromCamera(pointerNDC, camera);
-      raycaster.ray.intersectPlane(dragPlane, dragStartWorld);
-      activeSquishDrag = { slot, startWorld: dragStartWorld.clone(), hitNormal: mh.normal.clone(), radius: mh.radius };
-      if (!isTouch) { handState.targetPos.copy(mh.point); handState.targetPinch = 1.0; }
-      else handState.visible = false;
-      squishHaloMat.color.setHex(0xf8c146);
-      squishHaloTargetOp = 0.80;
-      squishHaloPress = 0.45;
-      renderer.domElement.style.cursor = 'grabbing';
-      tooltip.classList.remove('show');
-      audio.playSquishDown(Math.min(1.0, Math.max(0.35, state.jiggle * 0.8)), mh.softness);
-      return true;
-    }
-    return false;
   }
   if (state.mode === 'cut') {
     let ch = getClothHit();
@@ -2057,12 +2019,6 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0, isTouch = false) {
       if (!isTouch) { handState.targetPos.copy(ch.point); handState.targetPinch = 1.0; }
       else handState.visible = false;
       renderer.domElement.style.cursor = 'grabbing';
-      return true;
-    }
-    const hh = getHipHit();
-    if (hh) {
-      triggerHipPat(hh.side, hh.point);
-      if (isTouch) handState.visible = false;
       return true;
     }
   }
@@ -2199,10 +2155,6 @@ window.addEventListener('drop', (e) => {
   dropOverlay.classList.remove('show');
   const f = e.dataTransfer?.files?.[0];
   if (!f) return;
-  if (/\.vrm$/i.test(f.name || '')) {
-    loadUserVrmFile(f);
-    return;
-  }
   applyCustomImportFile(f, true);
 });
 
@@ -2219,12 +2171,11 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'r' || e.key === 'R') resetAll();
   if (e.key === '1') goToCamera('full');
-  if (e.key === '2') goToCamera('face');
-  if (e.key === '3') goToCamera('upper');
-  if (e.key === '4') goToCamera('waist');
-  if (e.key === '5') goToCamera('top');
-  if (e.key === '6') goToCamera('feet');
-  if (e.key === '7') goToCamera('side');
+  if (e.key === '2') goToCamera('upper');
+  if (e.key === '3') goToCamera('waist');
+  if (e.key === '4') goToCamera('back');
+  if (e.key === '5') goToCamera('side');
+  if (e.key === '6') goToCamera('top');
 });
 
 const camPip = document.getElementById('camPip');
@@ -2412,7 +2363,7 @@ function applyLanguage(code, persist = false) {
   const collapsed = panel.classList.contains('collapsed');
   panelToggle.textContent = collapsed ? t('panelOpen') : t('panelClose');
   document.getElementById('dockHand').title = t('modeUntie');
-  document.getElementById('dockSquish').title = t('modeSquish');
+  document.getElementById('dockDrag').title = t('modeDrag');
   document.getElementById('dockCut').title = t('modeCut');
   document.getElementById('dockUndoCut').title = t('btnUndoCut');
   document.getElementById('dockHealCuts').title = t('btnHealCuts');
@@ -2448,12 +2399,10 @@ window.addEventListener('languagechange', () => {
 
 function syncMobileContextualDock() {
   const isCut = state.mode === 'cut';
-  const isSquish = state.mode === 'squish';
   const hasUntied = ringVisuals.some((r) => !r.active);
   const hasCuts = activeGarment ? activeGarment.pieces.some((p) => p.cutCount > 0) : false;
   document.getElementById('dockCutActions').classList.toggle('hidden', !isCut);
-  document.getElementById('dockSquishFeels')?.classList.toggle('hidden', !isSquish);
-  document.getElementById('dockQuickReset')?.classList.toggle('hidden', isCut || isSquish || (!hasUntied && !hasCuts));
+  document.getElementById('dockQuickReset')?.classList.toggle('hidden', isCut || (!hasUntied && !hasCuts));
 }
 
 function syncUIButtons() {
@@ -2462,15 +2411,13 @@ function syncUIButtons() {
   document.querySelectorAll('#modeButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
   document.querySelectorAll('#toolDock .dock-btn').forEach((b) => {
     const dm = b.dataset.dockMode;
-    const isAct = dm === state.mode || (dm === 'untie' && (state.mode === 'drag' || state.mode === 'pin' || state.mode === 'wind'));
+    const isAct = dm === state.mode || (dm === 'untie' && (state.mode === 'pin' || state.mode === 'wind'));
     b.classList.toggle('active', isAct);
   });
   syncMobileContextualDock();
   document.getElementById('pinTools').classList.toggle('hidden', state.mode !== 'pin');
-  document.getElementById('squishTools').classList.toggle('hidden', state.mode !== 'squish');
   document.getElementById('cutTools').classList.toggle('hidden', state.mode !== 'cut');
   renderer.domElement.classList.toggle('cursor-scissors', state.mode === 'cut');
-  if (state.mode !== 'squish') squishHaloTargetOp = 0.0;
   if (state.mode !== 'cut') scissorsState.visible = false;
   if (state.mode === 'cut') {
     renderer.domElement.style.cursor = '';
@@ -2484,7 +2431,7 @@ document.querySelectorAll('#toolDock .dock-btn').forEach((b) => {
   b.addEventListener('click', () => {
     audio.unlock();
     state.mode = b.dataset.dockMode;
-    audio.playClick(state.mode === 'cut' ? 1.18 : (state.mode === 'squish' ? 0.96 : 1.05));
+    audio.playClick(state.mode === 'cut' ? 1.18 : 1.05);
     syncUIButtons();
   });
 });
@@ -2880,6 +2827,77 @@ function stopClipRecording() {
 
 btnRecordClip?.addEventListener('click', startClipRecording);
 recLivePill?.addEventListener('click', stopClipRecording);
+
+// ---- Creator & AI Multi-Pass Reference Exporter (Alpha / Depth / Normal / Wire / ZIP) ----
+const creatorExporter = new CreatorPassExporter({
+  renderer,
+  scene,
+  camera,
+  bgMesh,
+  floorMesh,
+  stageDecorGroup,
+  windStreamGroup,
+  ringGroup,
+  handPivot: handState.pivot,
+  scissorsRoot: scissorsState.root,
+  garmentGroup,
+  bodyUniforms,
+  avatar,
+  getMannequinRoot: () => mannequinRoot,
+  getActiveGarment: () => activeGarment,
+  getColliderDebugGroup: () => colliderDebugGroup,
+});
+
+function triggerShutterFeedback() {
+  audio.unlock();
+  audio.playShutter();
+  const flashEl = document.getElementById('shutterFlash');
+  if (flashEl) {
+    flashEl.classList.add('flash');
+    requestAnimationFrame(() => requestAnimationFrame(() => flashEl.classList.remove('flash')));
+  }
+}
+
+function runSingleCreatorPass(passType, toastKey) {
+  triggerShutterFeedback();
+  try {
+    const fn = creatorExporter.exportSingle(passType, state.garmentId);
+    if (fn) showToast(t(toastKey), 2400);
+  } catch (err) {
+    console.error('Creator export error:', err);
+    showToast(err.message || 'Export failed', 2600);
+  }
+}
+
+function runCreatorMultiPassZip() {
+  triggerShutterFeedback();
+  try {
+    const m = computeBodyMetrics(avatar);
+    const skinSpec = SKIN_FINISHES[avatar.skin] || SKIN_FINISHES.porcelain;
+    const lightSpec = STUDIO_LIGHT_PRESETS[state.lightPreset] || STUDIO_LIGHT_PRESETS.gallery;
+    const res = creatorExporter.exportMultiPassZip({
+      garmentId: state.garmentId,
+      garmentLabel: tGarment(state.garmentId),
+      fabricId: state.fabricId,
+      fabricLabel: tFabric(state.fabricId),
+      lightPreset: state.lightPreset,
+      lightLabel: t(lightSpec.labelKey),
+      skinLabel: t(skinSpec.labelKey),
+      bodySummary: `${m.heightCm}cm / ${m.weightKg.toFixed(1)}kg / B${m.bustCm}-W${m.waistCm}-H${m.hipsCm} (${m.cup}, WHR ${m.whr})`,
+    });
+    if (res) showToast(t('toastExportPack'), 3000);
+  } catch (err) {
+    console.error('Creator ZIP export error:', err);
+    showToast(err.message || 'ZIP export failed', 2600);
+  }
+}
+
+document.getElementById('btnExportAlpha')?.addEventListener('click', () => runSingleCreatorPass('alpha', 'toastExportAlpha'));
+document.getElementById('btnExportDepth')?.addEventListener('click', () => runSingleCreatorPass('depth', 'toastExportDepth'));
+document.getElementById('btnExportNormal')?.addEventListener('click', () => runSingleCreatorPass('normal', 'toastExportNormal'));
+document.getElementById('btnExportWire')?.addEventListener('click', () => runSingleCreatorPass('wire', 'toastExportWire'));
+document.getElementById('btnExportAiPack')?.addEventListener('click', runCreatorMultiPassZip);
+document.getElementById('btnQuickAiPack')?.addEventListener('click', runCreatorMultiPassZip);
 function undoLastCutStroke() {
   if (!activeGarment) return;
   let restored = false;
@@ -2896,15 +2914,6 @@ function undoLastCutStroke() {
   }
 }
 
-function selectSquishFeel(feelId) {
-  audio.unlock();
-  state.squishFeel = feelId || 'natural';
-  document.querySelectorAll('#squishFeelButtons .btn').forEach((x) => x.classList.toggle('active', x.dataset.feel === state.squishFeel));
-  document.querySelectorAll('#dockSquishFeels .dock-mini-btn').forEach((x) => x.classList.toggle('active', x.dataset.mfeel === state.squishFeel));
-  audio.playClick(state.squishFeel === 'jelly' ? 0.92 : (state.squishFeel === 'firm' ? 1.18 : 1.04));
-}
-document.querySelectorAll('#squishFeelButtons .btn').forEach((b) => b.addEventListener('click', () => selectSquishFeel(b.dataset.feel)));
-document.querySelectorAll('#dockSquishFeels .dock-mini-btn').forEach((b) => b.addEventListener('click', () => selectSquishFeel(b.dataset.mfeel)));
 document.getElementById('btnDockQuickReset')?.addEventListener('click', () => { audio.unlock(); resetAll(); });
 
 document.getElementById('btnReset').addEventListener('click', () => { audio.unlock(); resetAll(); });
@@ -2913,12 +2922,6 @@ document.getElementById('btnHealCuts').addEventListener('click', () => { audio.u
 document.getElementById('btnUntieNext').addEventListener('click', () => { audio.unlock(); const n = ringVisuals.find((r) => r.active); if (n) untieRingById(n.id); });
 document.getElementById('btnUntieLeft').addEventListener('click', () => { audio.unlock(); const r = ringVisuals.find((i) => i.active && i.side === 'right'); if (r) untieRingById(r.id); });
 document.getElementById('btnUntieRight').addEventListener('click', () => { audio.unlock(); const r = ringVisuals.find((i) => i.active && i.side === 'left'); if (r) untieRingById(r.id); });
-document.getElementById('btnPatHip').addEventListener('click', () => {
-  audio.unlock();
-  if (camera.position.z > 0.25 && avatar.headMode !== 'vrm_full') goToCamera('back');
-  triggerHipPat(null, null);
-  showToast(t('toastPat'), 1800);
-});
 document.getElementById('btnClearPins').addEventListener('click', () => { if (!activeGarment) return; activeGarment.pieces.forEach((p) => p.clearAllFasteners()); rebuildRings(); showToast(t('toastPinsCleared')); });
 document.getElementById('btnSavePins').addEventListener('click', () => {
   if (!activeGarment) return;
@@ -2949,7 +2952,6 @@ bindSlider('sldSpeed', 'valSpeed', (v) => `${v.toFixed(1)}x`, (v) => { state.spe
   state.slowMo = v <= 0.31;
   syncQuickFxUI();
 });
-bindSlider('sldJiggle', 'valJiggle', (v) => v.toFixed(1), (v) => { state.jiggle = v; });
 bindSlider('sldImpScale', 'valImpScale', (v) => v.toFixed(2), () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
 bindSlider('sldImpY', 'valImpY', (v) => `${v.toFixed(2)}m`, () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
 bindSlider('sldImpZ', 'valImpZ', (v) => `${v.toFixed(2)}m`, () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
@@ -3121,10 +3123,10 @@ function syncAvatarUI() {
   document.querySelectorAll('#lipSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.lip === avatar.lip));
   const isSculpt = avatar.headMode === 'sculpt';
   const isVrm = avatar.headMode === 'vrm_head' || avatar.headMode === 'vrm_full';
-  document.getElementById('irisLipSection').classList.toggle('hidden', !isSculpt);
-  document.getElementById('faceSculptSection').classList.toggle('hidden', !isSculpt);
-  document.getElementById('hairSection').classList.toggle('hidden', isVrm);
-  document.getElementById('vrmControlsSection').classList.toggle('hidden', !isVrm);
+  document.getElementById('irisLipSection')?.classList.add('hidden');
+  document.getElementById('faceSculptSection')?.classList.add('hidden');
+  document.getElementById('hairSection')?.classList.add('hidden');
+  document.getElementById('vrmControlsSection')?.classList.add('hidden');
   document.querySelectorAll('#vrmExprButtons .chip').forEach((c) => c.classList.toggle('active', c.dataset.expr === vrmCtrl.expression));
   document.getElementById('btnVrmBlink').classList.toggle('active', vrmCtrl.autoBlink);
   document.getElementById('btnVrmTrack').classList.toggle('active', vrmCtrl.eyeTrack);
@@ -3376,8 +3378,6 @@ function animate(now) {
   if (state.wind > 0.01) { wx = Math.sin(simTime * 1.4) * state.wind * 1.2 + state.wind * 0.8; wy = Math.cos(simTime * 2.1) * state.wind * 0.25; wz = Math.cos(simTime * 1.1) * state.wind * 0.7; }
   if (state.mode === 'wind' && pointerNDC.x >= -1 && pointerNDC.x <= 1) { wx += pointerNDC.x * 5.2; wz += 2.6; }
 
-  stepSoftSquish(rawDt);
-
   simHits.count = 0; simHits.speed = 0; simHits.tornTris = 0; simHits.ripPoint = null;
   if (activeGarment && collider) {
     const fab = fabricLib[state.fabricId] || fabricLib.black_lace;
@@ -3458,9 +3458,7 @@ function animate(now) {
 
   updateHandPose(rawDt, now);
   updateScissorsPose(rawDt, now);
-  stepGluteJiggle(rawDt);
   stepAndDrawFxOverlay(rawDt);
-  vrmCtrl.update(rawDt);
   renderer.render(scene, camera);
   captureVideoFrameIfRecording(now);
 

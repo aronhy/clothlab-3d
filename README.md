@@ -3,7 +3,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-ClothLab%203D-5ef2c2?style=flat-square)](https://aronhy.github.io/clothlab-3d/)
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-clothlab3d-FFDD00?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/clothlab3d)
 
-Real-time interactive 3D cloth physics, cutting, soft-body & virtual fitting engine running directly in the browser with **Three.js** and a custom **XPBD** solver.
+Real-time interactive **3D cloth physics, drapery & studio lighting reference studio** for illustrators, AI artists, and apparel designers — powered by **Three.js** and a custom **XPBD** solver directly in the browser.
 
 ## Live Demo
 
@@ -11,19 +11,19 @@ Real-time interactive 3D cloth physics, cutting, soft-body & virtual fitting eng
 
 ## Features
 
-- **Real-time XPBD Cloth Physics**: Substepped distance/bending constraints, self-collision, wind vortex, wet-cloth drape & gloss, bullet-time slow motion, and physics-driven silk `RibbonTail` rings.
-- **Interactive Tools**: Fastener untying with frosted ghost hand, free fabric grabbing, volume-preserving soft-body squish & elastic waves, precision scissors cloth slicing (with undo & tear), and custom tie pins.
-- **16 Curated Garments & 10 Fabrics**: Lingerie, sleepwear, and couture presets with procedural lace, sheer mesh, satin, silk, velvet, organza, and denim shaders across 4 studio lighting moods.
-- **Parametric Body Sculpting & Synced Colliders**: Real-time height/bust/waist/hips/shoulders/legs morphing with live SDF collider sync and shareable body preset links.
-- **Custom 3D Import**: Drag & drop local `.OBJ` / `.GLB` / `.GLTF` garments with automatic body fitting modes.
-- **On-Device Webcam Hand Tracking**: Optional MediaPipe `HandLandmarker` pinch-to-interact — runs 100% locally in your browser without uploading camera video.
-- **Multi-language & Mobile-Ready**: Simplified Chinese (`中`), English (`EN`), Japanese (`日`), and Korean (`한`), with desktop and mobile touch/foldable layouts.
+- **Real-time XPBD Cloth Physics**: Substepped distance/bending constraints, self-collision, wind vortex, damp fabric drape & sheen, bullet-time slow motion, and physics-driven `RibbonTail` fasteners.
+- **Studio Draping & Pattern Tools**: Fastener drape testing, free fabric fold dragging, precision pattern slit cutting (with undo & restore), and custom tie pins.
+- **9 Editorial Couture & Studio Garments + 10 Fabrics**: Lace ensemble, halter qipao, pleated midi sarong, halter couture dress, bias-cut satin dress, belted silk robe, shoulder cape, draped silk scarf, and studio apron across 4 studio lighting presets.
+- **Sculpted Faceless Mannequin & Exact Body Metrics**: 8 mannequin/skin finishes, 6 body presets, and live height/weight/bust/waist/hips/shoulders/legs morphing with synced SDF colliders and shareable links.
+- **Studio Capture**: Clean UI-free PNG studio snapshots and one-click 6-second H.264 MP4 video clip export.
+- **Custom Local 3D Garment Import**: Drag & drop local `.OBJ` / `.GLB` / `.GLTF` garment meshes (processed 100% locally in your browser).
+- **On-Device Webcam Hand Tracking**: Optional MediaPipe `HandLandmarker` touchless control — runs 100% locally in your browser without uploading camera video.
+- **Multi-language & Mobile-Ready**: Simplified Chinese (`中`), English (`EN`), Japanese (`日`), and Korean (`한`).
 
 ## Controls
 
-- **Click / drag amber rings**: Untie knots with the frosted pinch hand.
-- **Top-left tool dock**: Switch between Hand (`抓手`), Soft Squish (`捏捏`), and Scissors (`剪刀`).
-- **Camera shortcuts**: `1`–`6` switch camera presets, `R` resets cloth and cuts.
+- **Top-left tool dock**: Switch between Fasteners (`解扣`), Grab Drape (`拽布`), and Pattern Cut (`裁切`).
+- **Camera shortcuts**: `1`–`6` switch presets (`Full`, `Upper`, `Waist`, `Back`, `Side`, `Top`), `R` resets cloth and cuts, `Space` toggles slow motion.
 
 ## Run Locally
 

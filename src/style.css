@@ -50,6 +50,8 @@ html, body {
 .drawer-tab.active { background: rgba(94, 242, 194, 0.16); border-color: rgba(94, 242, 194, 0.55); color: #c8fff0; }
 
 .swatch-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+#skinSwatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; justify-items: center; }
+#skinSwatches .swatch { width: 22px; height: 22px; }
 .swatch {
   width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.22);
   cursor: pointer; transition: transform 0.14s ease, border-color 0.14s ease; padding: 0;
@@ -145,7 +147,7 @@ html, body {
 .rail-collapse-btn:hover { background: rgba(255, 255, 255, 0.16); color: var(--text-main); }
 
 .rail-cat-row {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px;
   margin-bottom: 5px;
 }
 .rail-cat-btn {
@@ -326,6 +328,26 @@ html, body {
   color: #ffd6dc; box-shadow: 0 0 12px rgba(255, 76, 98, 0.34);
 }
 .rail-rec-btn.recording .rec-icon-idle { animation: recPulse 1s ease-in-out infinite; }
+.rail-pack-btn {
+  width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 6px 6px; border-radius: 8px;
+  border: 1px solid rgba(132, 168, 255, 0.56);
+  background: linear-gradient(135deg, rgba(102, 136, 255, 0.22), rgba(140, 108, 255, 0.18));
+  color: #dce7ff; font-size: 10.5px; font-weight: 600; cursor: pointer; transition: all 0.15s ease;
+}
+.rail-pack-btn:hover {
+  background: linear-gradient(135deg, rgba(102, 136, 255, 0.36), rgba(140, 108, 255, 0.30));
+  border-color: rgba(154, 186, 255, 0.88);
+}
+.creator-pack-btn {
+  border-color: rgba(132, 168, 255, 0.56) !important;
+  background: linear-gradient(135deg, rgba(102, 136, 255, 0.24), rgba(140, 108, 255, 0.20)) !important;
+  color: #e4ecff !important; font-weight: 600;
+}
+.creator-pack-btn:hover {
+  background: linear-gradient(135deg, rgba(102, 136, 255, 0.38), rgba(140, 108, 255, 0.32)) !important;
+  border-color: rgba(162, 192, 255, 0.90) !important;
+}
 @keyframes recPulse {
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.45; transform: scale(0.86); }
@@ -419,7 +441,7 @@ html, body {
   padding: 7px 10px; border-radius: 9px;
   border: 1px solid rgba(248, 193, 70, 0.46);
   background: linear-gradient(135deg, rgba(248, 193, 70, 0.16) 0%, rgba(248, 193, 70, 0.06) 100%);
-  color: #ffe8ad; font-size: 11px; font-weight: 600; text-decoration: none;
+  color: #ffe8ad; font-size: 11px; font-weight: 600; text-decoration: none; white-space: nowrap;
   cursor: pointer; transition: all 0.15s ease;
 }
 .support-coffee-btn svg { color: var(--accent); flex-shrink: 0; }
@@ -672,7 +694,8 @@ input[type="range"]::-webkit-slider-thumb {
   }
   .rail-cam-btn { padding: 6px 4px; font-size: 11px; border-radius: 8px; }
   .rail-capture-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
-  .rail-snap-btn, .rail-rec-btn { padding: 7px 6px; font-size: 11px; border-radius: 9px; }
+  .rail-snap-btn, .rail-rec-btn, .rail-pack-btn { padding: 7px 6px; font-size: 11px; border-radius: 9px; }
+  .rail-pack-btn { grid-column: span 2; }
   .rec-live-pill { top: calc(54px + env(safe-area-inset-top)); font-size: 11px; padding: 6px 12px; }
 
   /* Bottom-centered floating reopen pill when mobile dock is collapsed */

@@ -1819,28 +1819,20 @@ function buildSheerNegligee(collider, fabricSpec) {
 
 export const GARMENT_CATEGORIES = [
   { id: 'all', labelKey: 'catAll' },
-  { id: 'lingerie', labelKey: 'catLingerie' },
-  { id: 'sleepwear', labelKey: 'catSleepwear' },
-  { id: 'couture', labelKey: 'catCouture' },
+  { id: 'dresses', labelKey: 'catDresses' },
+  { id: 'drapes', labelKey: 'catDrapes' },
 ];
 
 export const GARMENT_PRESETS = [
-  { id: 'lace_bikini',      label: '系带蕾丝比基尼', category: 'lingerie',  defaultFabric: 'black_lace',     pairFabrics: ['black_lace', 'crimson_lace', 'rose_lace', 'obsidian_satin'], build: buildLaceBikini },
-  { id: 'lace_teddy',       label: '镂空连体泰迪衣', category: 'lingerie',  defaultFabric: 'crimson_lace',   pairFabrics: ['crimson_lace', 'black_lace', 'rose_lace', 'sheer_mesh'], build: buildLaceTeddy },
-  { id: 'garter_set',       label: '吊袜带蕾丝三件套', category: 'lingerie', defaultFabric: 'rose_lace',     pairFabrics: ['rose_lace', 'crimson_lace', 'black_lace', 'obsidian_satin'], build: buildGarterSet },
-  { id: 'underbust_corset', label: '束腰马甲套装',   category: 'lingerie',  defaultFabric: 'obsidian_satin', pairFabrics: ['obsidian_satin', 'burgundy_velvet', 'black_lace', 'crimson_lace'], build: buildUnderbustCorset },
-  { id: 'cutout_corset',    label: '抹胸百褶超短裙', category: 'lingerie',  defaultFabric: 'burgundy_velvet', pairFabrics: ['burgundy_velvet', 'obsidian_satin', 'crimson_lace', 'black_lace'], build: buildCutoutCorset },
-  { id: 'lace_ensemble',    label: '蕾丝裹裙+披肩',  category: 'lingerie',  defaultFabric: 'black_lace',     pairFabrics: ['black_lace', 'crimson_lace', 'rose_lace', 'sheer_mesh'], build: buildLaceEnsemble },
-  { id: 'slip_babydoll',    label: '深V系带蕾丝睡裙', category: 'sleepwear', defaultFabric: 'sheer_mesh',    pairFabrics: ['sheer_mesh', 'rose_lace', 'black_lace', 'mist_organza'], build: buildSlipBabydoll },
-  { id: 'kimono_robe',      label: '系带丝绸浴袍',   category: 'sleepwear', defaultFabric: 'champagne_silk', pairFabrics: ['champagne_silk', 'ivory_satin', 'obsidian_satin', 'burgundy_velvet'], build: buildKimonoRobe },
-  { id: 'satin_chemise',    label: '侧开衩真丝吊带裙', category: 'sleepwear', defaultFabric: 'ivory_satin',  pairFabrics: ['ivory_satin', 'champagne_silk', 'obsidian_satin', 'rose_lace'], build: buildSatinChemise },
-  { id: 'sheer_negligee',   label: '透纱露背长睡袍', category: 'sleepwear', defaultFabric: 'rose_lace',      pairFabrics: ['rose_lace', 'sheer_mesh', 'mist_organza', 'champagne_silk'], build: buildSheerNegligee },
-  { id: 'cheongsam_slit',   label: '高开衩挂脖旗袍', category: 'couture',   defaultFabric: 'crimson_lace',   pairFabrics: ['crimson_lace', 'obsidian_satin', 'burgundy_velvet', 'black_lace'], build: buildCheongsamSlit },
-  { id: 'pleated_sarong',   label: '百褶高开衩裹裙', category: 'couture',   defaultFabric: 'champagne_silk', pairFabrics: ['champagne_silk', 'ivory_satin', 'black_lace', 'mist_organza'], build: buildPleatedSarong },
-  { id: 'halter_dress',     label: '系带露背连衣裙', category: 'couture',   defaultFabric: 'ivory_satin',    pairFabrics: ['ivory_satin', 'obsidian_satin', 'crimson_lace', 'champagne_silk'], build: buildHalterDress },
-  { id: 'studio_apron',     label: '系带工作室围裙', category: 'couture',   defaultFabric: 'indigo_denim',   pairFabrics: ['indigo_denim', 'obsidian_satin', 'black_lace', 'ivory_satin'], build: buildStudioApron },
-  { id: 'shoulder_cape',    label: '双肩搭扣斗篷',   category: 'couture',   defaultFabric: 'burgundy_velvet', pairFabrics: ['burgundy_velvet', 'obsidian_satin', 'black_lace', 'mist_organza'], build: buildShoulderCape },
-  { id: 'silk_scarf',       label: '飘逸挂脖丝巾',   category: 'couture',   defaultFabric: 'mist_organza',   pairFabrics: ['mist_organza', 'champagne_silk', 'sheer_mesh', 'rose_lace'], build: buildSilkScarf },
+  { id: 'lace_ensemble',  label: '高定蕾丝套裙',   category: 'dresses', defaultFabric: 'black_lace',      pairFabrics: ['black_lace', 'crimson_lace', 'rose_lace', 'sheer_mesh'], build: buildLaceEnsemble },
+  { id: 'cheongsam_slit', label: '挂脖开衩旗袍',   category: 'dresses', defaultFabric: 'crimson_lace',    pairFabrics: ['crimson_lace', 'obsidian_satin', 'burgundy_velvet', 'black_lace'], build: buildCheongsamSlit },
+  { id: 'pleated_sarong', label: '百褶不对称裹裙', category: 'dresses', defaultFabric: 'champagne_silk',  pairFabrics: ['champagne_silk', 'ivory_satin', 'black_lace', 'mist_organza'], build: buildPleatedSarong },
+  { id: 'halter_dress',   label: '系带高定连衣裙', category: 'dresses', defaultFabric: 'ivory_satin',     pairFabrics: ['ivory_satin', 'obsidian_satin', 'crimson_lace', 'champagne_silk'], build: buildHalterDress },
+  { id: 'satin_chemise',  label: '真丝斜裁吊带裙', category: 'dresses', defaultFabric: 'ivory_satin',     pairFabrics: ['ivory_satin', 'champagne_silk', 'obsidian_satin', 'rose_lace'], build: buildSatinChemise },
+  { id: 'kimono_robe',    label: '系带丝绸长袍',   category: 'drapes',  defaultFabric: 'champagne_silk',  pairFabrics: ['champagne_silk', 'ivory_satin', 'obsidian_satin', 'burgundy_velvet'], build: buildKimonoRobe },
+  { id: 'shoulder_cape',  label: '双肩搭扣斗篷',   category: 'drapes',  defaultFabric: 'burgundy_velvet', pairFabrics: ['burgundy_velvet', 'obsidian_satin', 'black_lace', 'mist_organza'], build: buildShoulderCape },
+  { id: 'silk_scarf',     label: '飘逸挂脖丝巾',   category: 'drapes',  defaultFabric: 'mist_organza',    pairFabrics: ['mist_organza', 'champagne_silk', 'sheer_mesh', 'rose_lace'], build: buildSilkScarf },
+  { id: 'studio_apron',   label: '工作室系带围裙', category: 'drapes',  defaultFabric: 'indigo_denim',    pairFabrics: ['indigo_denim', 'obsidian_satin', 'black_lace', 'ivory_satin'], build: buildStudioApron },
 ];
 
 export function pickRandomLook(excludeGarmentId = null, category = 'all') {

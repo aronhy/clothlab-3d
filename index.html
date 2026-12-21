@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#3e4c56" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=55" />
+  <title>ClothLab 3D · 实时 3D 布料物理与打光参考工作室</title>
+  <link rel="stylesheet" href="./src/style.css?v=59" />
   <script type="importmap">
   {
     "imports": {
@@ -24,7 +24,7 @@
   <canvas id="fxOverlay"></canvas>
 
   <div class="drop-overlay" id="dropOverlay">
-    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ / .GLB / .GLTF 服装或 .VRM 角色</div>
+    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ / .GLB / .GLTF 服装网格</div>
   </div>
 
   <div class="loading-overlay" id="loadingOverlay">
@@ -44,27 +44,27 @@
   </div>
 
   <div class="tool-dock" id="toolDock" role="toolbar" aria-label="交互工具">
-    <button class="dock-btn active" data-dock-mode="untie" id="dockHand" title="解扣抓手">
+    <button class="dock-btn active" data-dock-mode="untie" id="dockHand" title="解扣测试">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M18 11V6a2 2 0 0 0-4 0v4"></path>
         <path d="M14 10V4a2 2 0 0 0-4 0v6"></path>
         <path d="M10 10.5V6a2 2 0 0 0-4 0v8"></path>
         <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"></path>
       </svg>
-      <span data-i18n="dockHand">抓手</span>
+      <span data-i18n="dockHand">解扣</span>
     </button>
-    <button class="dock-btn" data-dock-mode="squish" id="dockSquish" title="捏捏软体">
+    <button class="dock-btn" data-dock-mode="drag" id="dockDrag" title="自由拽布">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="3.2"></circle>
-        <path d="M4.5 12h3"></path>
-        <path d="M16.5 12h3"></path>
-        <path d="M6.5 9.8 8.7 12l-2.2 2.2"></path>
-        <path d="M17.5 9.8 15.3 12l2.2 2.2"></path>
-        <circle cx="12" cy="12" r="8.2" stroke-dasharray="3 3" opacity="0.55"></circle>
+        <polyline points="5 9 2 12 5 15"></polyline>
+        <polyline points="9 5 12 2 15 5"></polyline>
+        <polyline points="15 19 12 22 9 19"></polyline>
+        <polyline points="19 9 22 12 19 15"></polyline>
+        <line x1="2" y1="12" x2="22" y2="12"></line>
+        <line x1="12" y1="2" x2="12" y2="22"></line>
       </svg>
-      <span data-i18n="dockSquish">捏捏</span>
+      <span data-i18n="dockDrag">拽布</span>
     </button>
-    <button class="dock-btn" data-dock-mode="cut" id="dockCut" title="剪刀裁布">
+    <button class="dock-btn" data-dock-mode="cut" id="dockCut" title="版型裁切">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="6" cy="6" r="3"></circle>
         <circle cx="6" cy="18" r="3"></circle>
@@ -72,7 +72,7 @@
         <line x1="14.47" y1="14.48" x2="20" y2="20"></line>
         <line x1="8.12" y1="8.12" x2="12" y2="12"></line>
       </svg>
-      <span data-i18n="dockCut">剪刀</span>
+      <span data-i18n="dockCut">裁切</span>
     </button>
     <div class="dock-cut-actions hidden" id="dockCutActions">
       <span class="dock-sep"></span>
@@ -90,11 +90,6 @@
         </svg>
         <span data-i18n="dockHeal">复原</span>
       </button>
-    </div>
-    <div class="dock-mobile-sub hidden" id="dockSquishFeels">
-      <button class="dock-mini-btn active" data-mfeel="natural" data-i18n="mFeelNatural">软弹</button>
-      <button class="dock-mini-btn" data-mfeel="jelly" data-i18n="mFeelJelly">果冻</button>
-      <button class="dock-mini-btn" data-mfeel="firm" data-i18n="mFeelFirm">紧致</button>
     </div>
     <div class="dock-mobile-sub hidden" id="dockQuickReset">
       <button class="dock-mini-btn accent" id="btnDockQuickReset" title="全部复原">
@@ -158,9 +153,8 @@
     <div class="rail-sec rail-sec-garments" data-rail-sec="garments">
       <div class="rail-cat-row" id="railCatTabs">
         <button class="rail-cat-btn active" data-cat="all" data-i18n="catAll">全部</button>
-        <button class="rail-cat-btn" data-cat="lingerie" data-i18n="catLingerie">情趣</button>
-        <button class="rail-cat-btn" data-cat="sleepwear" data-i18n="catSleepwear">睡衣</button>
-        <button class="rail-cat-btn" data-cat="couture" data-i18n="catCouture">高定</button>
+        <button class="rail-cat-btn" data-cat="dresses" data-i18n="catDresses">礼服裙装</button>
+        <button class="rail-cat-btn" data-cat="drapes" data-i18n="catDrapes">披肩外搭</button>
       </div>
       <div class="rail-garment-list" id="railGarments"></div>
     </div>
@@ -237,7 +231,7 @@
     </div>
 
     <div class="rail-sec" data-rail-sec="camera">
-      <div class="rail-label" data-i18n="railCamSnap">视角 · 截图</div>
+      <div class="rail-label" data-i18n="railCamSnap">视角 · 导出</div>
       <div class="rail-cam-grid" id="railCamButtons">
         <button class="rail-cam-btn active" data-cam="full" data-i18n="camFull">全身</button>
         <button class="rail-cam-btn" data-cam="upper" data-i18n="camUpper">上身</button>
@@ -258,6 +252,14 @@
             <circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none"></circle>
           </svg>
           <span id="lblRecordClip" data-i18n="btnRecordClip">录 6 秒视频</span>
+        </button>
+        <button class="rail-pack-btn" id="btnQuickAiPack" title="一键打包彩图 / 透明底 / Depth / Normal / 线框 (.ZIP)">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+          <span data-i18n="btnQuickAiPack">AI 控图包 (.ZIP)</span>
         </button>
       </div>
     </div>
@@ -310,13 +312,11 @@
       <div class="section-label" data-i18n="secCam">镜头视角</div>
       <div class="btn-grid cols-3" id="cameraButtons">
         <button class="btn active" data-cam="full" data-i18n="camFull">全身</button>
-        <button class="btn" data-cam="face" data-i18n="camFace">脸部</button>
         <button class="btn" data-cam="upper" data-i18n="camUpper">上身</button>
         <button class="btn" data-cam="waist" data-i18n="camWaist">腰臀</button>
         <button class="btn" data-cam="back" data-i18n="camBack">背面</button>
+        <button class="btn" data-cam="side" data-i18n="camSide">侧面</button>
         <button class="btn" data-cam="top" data-i18n="camTop">俯视</button>
-        <button class="btn" data-cam="feet" data-i18n="camFeet">脚趾特写</button>
-        <button class="btn" data-cam="side" data-i18n="camSide" style="grid-column: span 2;">侧面</button>
       </div>
     </div>
 
@@ -325,20 +325,11 @@
     <div class="section">
       <div class="section-label" data-i18n="secMode">交互模式</div>
       <div class="btn-grid" id="modeButtons">
-        <button class="btn active" data-mode="untie" data-i18n="modeUntie">解扣抓手</button>
+        <button class="btn active" data-mode="untie" data-i18n="modeUntie">解扣测试</button>
         <button class="btn" data-mode="drag" data-i18n="modeDrag">自由拽布</button>
-        <button class="btn" data-mode="squish" data-i18n="modeSquish">捏捏软体</button>
-        <button class="btn" data-mode="cut" data-i18n="modeCut">剪刀裁布</button>
+        <button class="btn" data-mode="cut" data-i18n="modeCut">版型裁切</button>
         <button class="btn" data-mode="pin" data-i18n="modePin">自选系带</button>
-        <button class="btn" data-mode="wind" data-i18n="modeWind">阵风吹拂</button>
-      </div>
-      <div class="pin-tools hidden" id="squishTools">
-        <div class="tiny-note" data-i18n="squishNote">按压凹陷时周边自然鼓起，按部位自动区分软硬弹性</div>
-        <div class="btn-grid cols-3" id="squishFeelButtons" style="margin-top:6px;">
-          <button class="btn active" data-feel="natural" data-i18n="squishNatural">真实软弹</button>
-          <button class="btn" data-feel="jelly" data-i18n="squishJelly">果冻超弹</button>
-          <button class="btn" data-feel="firm" data-i18n="squishFirm">紧致Q弹</button>
-        </div>
+        <button class="btn" data-mode="wind" data-i18n="modeWind" style="grid-column: span 2;">阵风吹拂</button>
       </div>
       <div class="pin-tools hidden" id="cutTools">
         <div class="tiny-note" data-i18n="cutNote">划过布面精准开衩 · 剪口处可切「自由拽布」继续撕开</div>
@@ -363,7 +354,6 @@
         <button class="btn" id="btnUntieNext" data-i18n="btnUntieNext">解下一扣</button>
         <button class="btn" id="btnUntieLeft" data-i18n="btnUntieLeft">解开左侧</button>
         <button class="btn" id="btnUntieRight" data-i18n="btnUntieRight">解开右侧</button>
-        <button class="btn" id="btnPatHip" style="grid-column: span 2; border-color: rgba(248, 193, 70, 0.48); color: #ffe6aa;" data-i18n="btnPatHip">轻拍臀部</button>
       </div>
     </div>
 
@@ -401,6 +391,18 @@
       <div class="chip-row" id="fabricButtons"></div>
     </div>
 
+    <div class="section" id="creatorExportSection">
+      <div class="section-label" data-i18n="secCreatorExport">画师 · AI 控图导出</div>
+      <div class="btn-grid">
+        <button class="btn" id="btnExportAlpha" data-i18n="btnExportAlpha">透明底 PNG</button>
+        <button class="btn" id="btnExportDepth" data-i18n="btnExportDepth">Depth 深度图</button>
+        <button class="btn" id="btnExportNormal" data-i18n="btnExportNormal">Normal 法线图</button>
+        <button class="btn" id="btnExportWire" data-i18n="btnExportWire">线框拓扑图</button>
+      </div>
+      <button class="btn creator-pack-btn" id="btnExportAiPack" style="width:100%;margin-top:6px;" data-i18n="btnExportAiPack">一键打包 5 通道 (.ZIP)</button>
+      <div class="tiny-note" style="margin-top:5px;" data-i18n="exportAiNote">像素级 1:1 对齐 · 直连 ControlNet / ComfyUI / PS 垫图</div>
+    </div>
+
     <div class="section">
       <div class="section-label" data-i18n="secPhys">物理参数</div>
       <div class="slider-row">
@@ -418,10 +420,6 @@
       <div class="slider-row">
         <div class="slider-head"><span data-i18n="physSpeed">播放速度</span><span id="valSpeed">1.0x</span></div>
         <input type="range" id="sldSpeed" min="0.2" max="1.2" step="0.1" value="1.0" />
-      </div>
-      <div class="slider-row">
-        <div class="slider-head"><span data-i18n="physJiggle">Q 弹强度</span><span id="valJiggle">1.0</span></div>
-        <input type="range" id="sldJiggle" min="0.0" max="2.0" step="0.1" value="1.0" />
       </div>
     </div>
 
@@ -457,44 +455,6 @@
     </div><!-- /#tabCloth -->
 
     <div id="tabAvatar" class="hidden">
-      <div class="section" id="headModeSection">
-        <div class="section-label" data-i18n="secHeadMode">头部风格</div>
-        <div class="btn-grid" id="headModeButtons">
-          <button class="btn active" data-head="blank" data-i18n="headBlank">经典无脸</button>
-          <button class="btn" data-head="vrm_head" data-i18n="headVrmHead">VRM 美型头</button>
-          <button class="btn" data-head="vrm_full" data-i18n="headVrmFull">VRM 全身</button>
-          <button class="btn" data-head="sculpt" data-i18n="headSculpt">雕塑五官</button>
-        </div>
-        <input type="file" id="vrmFileInput" accept=".vrm" hidden />
-        <button class="btn primary" id="btnImportVrm" style="width:100%;margin-top:6px;" data-i18n="btnImportVrm">导入自定义 .VRM 角色 / 头部</button>
-      </div>
-
-      <div class="section hidden" id="vrmControlsSection">
-        <div class="section-label" data-i18n="secVrmExpr">VRM 表情 & 互动</div>
-        <div id="vrmModelName" style="font-size:10px;color:var(--accent);margin-top:-3px;margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-        <div class="chip-row" id="vrmExprButtons" style="margin-bottom:7px;">
-          <button class="chip active" data-expr="neutral" data-i18n="exprNeutral">自然</button>
-          <button class="chip" data-expr="happy" data-i18n="exprHappy">开心</button>
-          <button class="chip" data-expr="relaxed" data-i18n="exprRelaxed">温柔</button>
-          <button class="chip" data-expr="angry" data-i18n="exprAngry">傲娇</button>
-          <button class="chip" data-expr="surprised" data-i18n="exprSurprised">惊讶</button>
-          <button class="chip" data-expr="sad" data-i18n="exprSad">委屈</button>
-          <button class="chip" data-expr="blink" data-i18n="exprBlink">闭眼</button>
-        </div>
-        <div class="btn-grid" style="margin-bottom:8px;">
-          <button class="btn active" id="btnVrmBlink" data-i18n="vrmAutoBlink">自动眨眼</button>
-          <button class="btn active" id="btnVrmTrack" data-i18n="vrmEyeTrack">眼神跟随</button>
-        </div>
-        <div class="slider-row">
-          <div class="slider-head"><span data-i18n="vrmScale">VRM 缩放</span><span id="valVrmScale">1.00</span></div>
-          <input type="range" id="sldVrmScale" min="0.78" max="1.28" step="0.01" value="1.00" />
-        </div>
-        <div class="slider-row">
-          <div class="slider-head"><span data-i18n="vrmOffsetY">高度微调</span><span id="valVrmOffsetY">0.00m</span></div>
-          <input type="range" id="sldVrmOffsetY" min="-0.08" max="0.08" step="0.005" value="0.0" />
-        </div>
-      </div>
-
       <div class="section">
         <div class="body-spec-card" id="bodySpecCard">
           <div class="spec-grid-3">
@@ -504,11 +464,11 @@
             </div>
             <div class="spec-cell">
               <span class="spec-k" data-i18n="specWeight">体重</span>
-              <strong class="spec-v" id="specWeight">49.5 kg</strong>
+              <strong class="spec-v" id="specWeight">50.5 kg</strong>
             </div>
             <div class="spec-cell">
               <span class="spec-k" data-i18n="specBmi">BMI</span>
-              <strong class="spec-v" id="specBmi">17.5</strong>
+              <strong class="spec-v" id="specBmi">17.9</strong>
             </div>
           </div>
           <div class="spec-grid-2">
@@ -548,25 +508,6 @@
         </div>
       </div>
 
-      <div class="section" id="hairSection">
-        <div class="section-label" data-i18n="secHair">发型</div>
-        <div class="btn-grid cols-3" id="hairButtons">
-          <button class="btn active" data-hair="none" data-i18n="hairNone">无发</button>
-          <button class="btn" data-hair="bob" data-i18n="hairBob">波波头</button>
-          <button class="btn" data-hair="ponytail" data-i18n="hairPonytail">高马尾</button>
-          <button class="btn" data-hair="waves" data-i18n="hairWaves">长卷发</button>
-          <button class="btn" data-hair="bun" data-i18n="hairBun">丸子头</button>
-        </div>
-        <div class="section-label" style="margin-top:8px;" data-i18n="secHairColor">发色</div>
-        <div class="swatch-row" id="hairColorSwatches"></div>
-      </div>
-
-      <div class="section" id="irisLipSection">
-        <div class="section-label" data-i18n="secIrisLip">瞳色 / 唇色</div>
-        <div class="swatch-row" id="irisSwatches" style="margin-bottom:6px;"></div>
-        <div class="swatch-row" id="lipSwatches"></div>
-      </div>
-
       <div class="section">
         <div class="section-label" data-i18n="secBodySculpt">身材精雕（实时同步碰撞体）</div>
         <div class="slider-row">
@@ -574,7 +515,7 @@
           <input type="range" id="sldBodyHeight" min="0.89" max="1.11" step="0.005" value="1.00" />
         </div>
         <div class="slider-row">
-          <div class="slider-head"><span data-i18n="bodyWeight">体重 / 丰腴度</span><span id="valBodyWeight">49.5 kg</span></div>
+          <div class="slider-head"><span data-i18n="bodyWeight">体重 / 丰腴度</span><span id="valBodyWeight">50.5 kg</span></div>
           <input type="range" id="sldBodyWeight" min="0.78" max="1.32" step="0.01" value="1.00" />
         </div>
         <div class="slider-row">
@@ -599,7 +540,64 @@
         </div>
       </div>
 
-      <div class="section" id="faceSculptSection">
+      <div class="section hidden" id="headModeSection">
+        <div class="section-label" data-i18n="secHeadMode">头部风格</div>
+        <div class="btn-grid" id="headModeButtons">
+          <button class="btn active" data-head="blank" data-i18n="headBlank">经典无脸</button>
+          <button class="btn" data-head="vrm_head" data-i18n="headVrmHead">VRM 美型头</button>
+          <button class="btn" data-head="vrm_full" data-i18n="headVrmFull">VRM 全身</button>
+          <button class="btn" data-head="sculpt" data-i18n="headSculpt">雕塑五官</button>
+        </div>
+        <input type="file" id="vrmFileInput" accept=".vrm" hidden />
+        <button class="btn primary" id="btnImportVrm" style="width:100%;margin-top:6px;" data-i18n="btnImportVrm">导入自定义 .VRM 角色 / 头部</button>
+      </div>
+
+      <div class="section hidden" id="vrmControlsSection">
+        <div class="section-label" data-i18n="secVrmExpr">VRM 表情 & 互动</div>
+        <div id="vrmModelName" style="font-size:10px;color:var(--accent);margin-top:-3px;margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+        <div class="chip-row" id="vrmExprButtons" style="margin-bottom:7px;">
+          <button class="chip active" data-expr="neutral" data-i18n="exprNeutral">自然</button>
+          <button class="chip" data-expr="happy" data-i18n="exprHappy">开心</button>
+          <button class="chip" data-expr="relaxed" data-i18n="exprRelaxed">温柔</button>
+          <button class="chip" data-expr="angry" data-i18n="exprAngry">傲娇</button>
+          <button class="chip" data-expr="surprised" data-i18n="exprSurprised">惊讶</button>
+          <button class="chip" data-expr="sad" data-i18n="exprSad">委屈</button>
+          <button class="chip" data-expr="blink" data-i18n="exprBlink">闭眼</button>
+        </div>
+        <div class="btn-grid" style="margin-bottom:8px;">
+          <button class="btn active" id="btnVrmBlink" data-i18n="vrmAutoBlink">自动眨眼</button>
+          <button class="btn active" id="btnVrmTrack" data-i18n="vrmEyeTrack">眼神跟随</button>
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="vrmScale">VRM 缩放</span><span id="valVrmScale">1.00</span></div>
+          <input type="range" id="sldVrmScale" min="0.78" max="1.28" step="0.01" value="1.00" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-head"><span data-i18n="vrmOffsetY">高度微调</span><span id="valVrmOffsetY">0.00m</span></div>
+          <input type="range" id="sldVrmOffsetY" min="-0.08" max="0.08" step="0.005" value="0.0" />
+        </div>
+      </div>
+
+      <div class="section hidden" id="hairSection">
+        <div class="section-label" data-i18n="secHair">发型</div>
+        <div class="btn-grid cols-3" id="hairButtons">
+          <button class="btn active" data-hair="none" data-i18n="hairNone">无发</button>
+          <button class="btn" data-hair="bob" data-i18n="hairBob">波波头</button>
+          <button class="btn" data-hair="ponytail" data-i18n="hairPonytail">高马尾</button>
+          <button class="btn" data-hair="waves" data-i18n="hairWaves">长卷发</button>
+          <button class="btn" data-hair="bun" data-i18n="hairBun">丸子头</button>
+        </div>
+        <div class="section-label" style="margin-top:8px;" data-i18n="secHairColor">发色</div>
+        <div class="swatch-row" id="hairColorSwatches"></div>
+      </div>
+
+      <div class="section hidden" id="irisLipSection">
+        <div class="section-label" data-i18n="secIrisLip">瞳色 / 唇色</div>
+        <div class="swatch-row" id="irisSwatches" style="margin-bottom:6px;"></div>
+        <div class="swatch-row" id="lipSwatches"></div>
+      </div>
+
+      <div class="section hidden" id="faceSculptSection">
         <div class="section-label" data-i18n="secFaceSculpt">五官精雕</div>
         <div class="slider-row">
           <div class="slider-head"><span data-i18n="faceSlim">瘦脸</span><span id="valFaceSlim">0.25</span></div>
@@ -653,16 +651,16 @@
           <path d="M11 4.2c0-1 .8-1.4.8-2.2"></path>
           <path d="M14.5 4.2c0-1 .8-1.4.8-2.2"></path>
         </svg>
-        <span data-i18n="supportCoffee">Buy Me a Coffee · 请作者喝杯咖啡</span>
+        <span data-i18n="supportCoffee">Buy Me a Coffee · 请喝咖啡</span>
       </a>
     </div>
   </aside>
 
   <div class="toast" id="toast"></div>
   <div class="ring-tooltip" id="ringTooltip"></div>
-  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
+  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环测试解扣垂坠 · 自由拖拽面料褶皱或开衩裁切 · 可拖入 .OBJ/.GLB 服装 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=55"></script>
+  <script type="module" src="./src/main.js?v=59"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>
