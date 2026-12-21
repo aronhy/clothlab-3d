@@ -370,14 +370,14 @@ function buildStudioApron(collider, fabricSpec) {
   const neckCenter = [0, pos[neckIdxR * 3 + 1] + 0.018, (pos[neckIdxR * 3 + 2] + pos[neckIdxL * 3 + 2]) * 0.5 + 0.012];
   const rAnchor = [pos[wRIdx * 3], pos[wRIdx * 3 + 1], pos[wRIdx * 3 + 2]];
   const lAnchor = [pos[wLIdx * 3], pos[wLIdx * 3 + 1], pos[wLIdx * 3 + 2]];
-  const aSideX = isMale ? 0.068 : 0.050;
+  const aSideX = isMale ? 0.068 : 0.056;
   const apron = new ClothPiece({
     id: 'apron', geometry: geom, material: fabricSpec.makeMaterial(),
     structuralPairs: structural, bendPairs: bend, thickness: 0.0085, drag: 0.024, friction: 0.50, density: fabricSpec.density, selfCollide: true,
     fasteners: [
       { id: 'apron_neck', label: '挂脖系带', side: 'center', anchor: neckCenter, strapPairs: [
-        { from: [pos[neckIdxR * 3], pos[neckIdxR * 3 + 1], pos[neckIdxR * 3 + 2] + 0.008], to: [-aSideX, collider.neckY - 0.006, 0.002], midZ: 0.036 },
-        { from: [pos[neckIdxL * 3], pos[neckIdxL * 3 + 1], pos[neckIdxL * 3 + 2] + 0.008], to: [aSideX, collider.neckY - 0.006, 0.002], midZ: 0.036 },
+        { from: [pos[neckIdxR * 3], pos[neckIdxR * 3 + 1], pos[neckIdxR * 3 + 2] + 0.008], to: [-aSideX, collider.neckY + 0.028, -0.020], nape: [0.0, collider.neckY + 0.024, -0.073], midZ: 0.028 },
+        { from: [pos[neckIdxL * 3], pos[neckIdxL * 3 + 1], pos[neckIdxL * 3 + 2] + 0.008], to: [aSideX, collider.neckY + 0.028, -0.020], nape: [0.0, collider.neckY + 0.024, -0.073], midZ: 0.028 },
       ], members: [{ idx: neckIdxR, offset: [pos[neckIdxR * 3] - neckCenter[0], -0.018, pos[neckIdxR * 3 + 2] - neckCenter[2]] }, { idx: neckIdxL, offset: [pos[neckIdxL * 3] - neckCenter[0], -0.018, pos[neckIdxL * 3 + 2] - neckCenter[2]] }], bowAnchor: neckCenter, bowIdx: -1, bowScale: 0.78 },
       { id: 'apron_right', label: '左侧腰带', side: 'right', anchor: rAnchor, members: [{ idx: wRIdx, offset: [0, 0, 0] }], bowAnchor: rAnchor, bowIdx: wRIdx, bowScale: 0.88 },
       { id: 'apron_left', label: '右侧腰带', side: 'left', anchor: lAnchor, members: [{ idx: wLIdx, offset: [0, 0, 0] }], bowAnchor: lAnchor, bowIdx: wLIdx, bowScale: 0.88 },
@@ -482,8 +482,619 @@ function buildSilkScarf(collider, fabricSpec) {
   };
 }
 
+/** 7. NEW Alluring Couture Preset: String-Tie Triangle Lace Bikini (4-knot untie!) */
+function buildLaceBikini(collider, fabricSpec) {
+  const pieces = [];
+  const ribbons = [];
+  const neckSideX = 0.056;
+  const neckStrapY = collider.neckY + 0.028;
+  const napeY = collider.neckY + 0.024;
+
+  // --- Left & Right sculpted triangle halter cups ---
+  const buildCup = (sideSign, id) => {
+    const cols = 14, rows = 14, pos = [], uv = [];
+    const topY = collider.chestY + 0.090;
+    const botY = collider.chestY - 0.068;
+    const centerAng = sideSign * 0.40;
+    for (let r = 0; r < rows; r++) {
+      const v = r / (rows - 1);
+      const halfAng = 0.065 + Math.pow(v, 0.86) * 0.345;
+      for (let c = 0; c < cols; c++) {
+        const u = c / (cols - 1);
+        const ang = centerAng + (u - 0.5) * 2.0 * halfAng;
+        const underCurve = v > 0.65 ? Math.sin(u * Math.PI) * 0.012 * ((v - 0.65) / 0.35) : 0.0;
+        const y = topY - v * (topY - botY) - underCurve;
+        const pt = torsoSurfacePoint(collider, y, ang, 0.015 + 0.004 * Math.sin(v * Math.PI));
+        collider.pushPointOutside(pt, 0.014);
+        pos.push(pt.x, pt.y, pt.z);
+        uv.push(u * 0.65, 1.0 - v);
+      }
+    }
+    const geom = buildGridGeometry(pos, uv, cols, rows, false);
+    const { structural, bend } = buildGridConstraints(pos, cols, rows, false, (c, r, dir) => (r >= rows - 2 && dir === 'h' ? 0.14 : 1.0));
+    const apexIdx = Math.floor(cols * 0.5);
+    const innerBotIdx = sideSign < 0 ? (rows * cols - 1) : ((rows - 1) * cols);
+    const outerBotIdx = sideSign < 0 ? ((rows - 1) * cols) : (rows * cols - 1);
+    const apexA = [pos[apexIdx * 3], pos[apexIdx * 3 + 1] + 0.004, pos[apexIdx * 3 + 2] + 0.004];
+    const outerA = [pos[outerBotIdx * 3], pos[outerBotIdx * 3 + 1], pos[outerBotIdx * 3 + 2]];
+    const innerA = [pos[innerBotIdx * 3], pos[innerBotIdx * 3 + 1], pos[innerBotIdx * 3 + 2]];
+    return { geom, structural, bend, pos, cols, rows, apexIdx, innerBotIdx, outerBotIdx, apexA, outerA, innerA };
+  };
+
+  const cupR = buildCup(-1, 'bikini_cup_r');
+  const cupL = buildCup(1, 'bikini_cup_l');
+  const centerBow = [
+    0.0,
+    (cupR.innerA[1] + cupL.innerA[1]) * 0.5 + 0.004,
+    Math.max(cupR.innerA[2], cupL.innerA[2]) + 0.008,
+  ];
+
+  const pieceR = new ClothPiece({
+    id: 'bikini_cup_r', geometry: cupR.geom, material: fabricSpec.makeMaterial(),
+    structuralPairs: cupR.structural, bendPairs: cupR.bend,
+    thickness: 0.008, drag: 0.028, friction: 0.52, density: fabricSpec.density * 0.85, selfCollide: false,
+    fasteners: [
+      {
+        id: 'bikini_neck_r', label: '左挂脖系带', side: 'right', anchor: cupR.apexA,
+        strapTarget: [-neckSideX, neckStrapY, -0.020], strapNape: [0.0, napeY, -0.073],
+        members: [
+          { idx: cupR.apexIdx, offset: [0, -0.004, -0.004] },
+          { idx: Math.max(0, cupR.apexIdx - 1), offset: [cupR.pos[(cupR.apexIdx - 1) * 3] - cupR.apexA[0], cupR.pos[(cupR.apexIdx - 1) * 3 + 1] - cupR.apexA[1], cupR.pos[(cupR.apexIdx - 1) * 3 + 2] - cupR.apexA[2]] },
+          { idx: cupR.outerBotIdx, offset: [cupR.outerA[0] - cupR.apexA[0], cupR.outerA[1] - cupR.apexA[1], cupR.outerA[2] - cupR.apexA[2]] },
+        ],
+        bowAnchor: cupR.apexA, bowIdx: cupR.apexIdx, bowScale: 0.64,
+      },
+      {
+        id: 'bikini_center', label: '胸前系结', side: 'center', anchor: centerBow,
+        members: [
+          { idx: cupR.innerBotIdx, offset: [cupR.innerA[0] - centerBow[0], cupR.innerA[1] - centerBow[1], cupR.innerA[2] - centerBow[2]] },
+          { idx: cupR.innerBotIdx - cupR.cols, offset: [cupR.pos[(cupR.innerBotIdx - cupR.cols) * 3] - centerBow[0], cupR.pos[(cupR.innerBotIdx - cupR.cols) * 3 + 1] - centerBow[1], cupR.pos[(cupR.innerBotIdx - cupR.cols) * 3 + 2] - centerBow[2]] },
+        ],
+        bowAnchor: centerBow, bowIdx: -1, bowScale: 0.78,
+      },
+    ],
+  });
+  const pieceL = new ClothPiece({
+    id: 'bikini_cup_l', geometry: cupL.geom, material: fabricSpec.makeMaterial(),
+    structuralPairs: cupL.structural, bendPairs: cupL.bend,
+    thickness: 0.008, drag: 0.028, friction: 0.52, density: fabricSpec.density * 0.85, selfCollide: false,
+    fasteners: [
+      {
+        id: 'bikini_neck_l', label: '右挂脖系带', side: 'left', anchor: cupL.apexA,
+        strapTarget: [neckSideX, neckStrapY, -0.020], strapNape: [0.0, napeY, -0.073],
+        members: [
+          { idx: cupL.apexIdx, offset: [0, -0.004, -0.004] },
+          { idx: Math.min(cupL.cols - 1, cupL.apexIdx + 1), offset: [cupL.pos[(cupL.apexIdx + 1) * 3] - cupL.apexA[0], cupL.pos[(cupL.apexIdx + 1) * 3 + 1] - cupL.apexA[1], cupL.pos[(cupL.apexIdx + 1) * 3 + 2] - cupL.apexA[2]] },
+          { idx: cupL.outerBotIdx, offset: [cupL.outerA[0] - cupL.apexA[0], cupL.outerA[1] - cupL.apexA[1], cupL.outerA[2] - cupL.apexA[2]] },
+        ],
+        bowAnchor: cupL.apexA, bowIdx: cupL.apexIdx, bowScale: 0.64,
+      },
+      {
+        id: 'bikini_center', hiddenRing: true, side: 'center', anchor: centerBow,
+        members: [
+          { idx: cupL.innerBotIdx, offset: [cupL.innerA[0] - centerBow[0], cupL.innerA[1] - centerBow[1], cupL.innerA[2] - centerBow[2]] },
+          { idx: cupL.innerBotIdx - cupL.cols, offset: [cupL.pos[(cupL.innerBotIdx - cupL.cols) * 3] - centerBow[0], cupL.pos[(cupL.innerBotIdx - cupL.cols) * 3 + 1] - centerBow[1], cupL.pos[(cupL.innerBotIdx - cupL.cols) * 3 + 2] - centerBow[2]] },
+        ],
+      },
+    ],
+  });
+  pieces.push(pieceR, pieceL);
+  ribbons.push(new RibbonTail({ parentCloth: pieceR, anchorIdx: cupR.apexIdx, fastenerId: 'bikini_neck_r', segments: 6, segLen: 0.012, width: 0.0052, color: 0x15161b, initialDir: [-0.28, -0.82, 0.45], ringDrift: [-1.4, 0.0, 2.0] }));
+  ribbons.push(new RibbonTail({ parentCloth: pieceL, anchorIdx: cupL.apexIdx, fastenerId: 'bikini_neck_l', segments: 6, segLen: 0.012, width: 0.0052, color: 0x15161b, initialDir: [0.28, -0.82, 0.45], ringDrift: [1.4, 0.0, 2.0] }));
+  ribbons.push(new RibbonTail({ parentCloth: pieceR, anchorIdx: cupR.innerBotIdx, fastenerId: 'bikini_center', segments: 7, segLen: 0.0135, width: 0.0062, color: 0x15161b, initialDir: [0.0, -0.90, 0.42], ringDrift: [0.0, 0.0, 2.4] }));
+
+  // --- High-cut V-front & cheeky V-back tie-side bikini bottom ---
+  const hipHighY = collider.hipY + 0.064;
+  const hipLowY = collider.hipY - 0.104;
+  const fCols = 20, fRows = 14, fPos = [], fUV = [];
+  for (let r = 0; r < fRows; r++) {
+    const v = r / (fRows - 1);
+    const halfSpan = Math.PI * (0.50 * Math.pow(1.0 - v, 0.85) + 0.11);
+    for (let c = 0; c < fCols; c++) {
+      const u = c / (fCols - 1);
+      const ang = (u - 0.5) * 2.0 * halfSpan;
+      // High-leg V arch: sits high on outer hip bones, sensual front dip at center
+      const vDip = Math.cos((u - 0.5) * Math.PI) * 0.042 * (1.0 - v * 0.72);
+      const y = (hipHighY - vDip) - v * (hipHighY - hipLowY - vDip * 0.35);
+      const pt = torsoSurfacePoint(collider, Math.max(hipLowY, y), ang, 0.015 + 0.003 * v);
+      collider.pushPointOutside(pt, 0.014);
+      fPos.push(pt.x, pt.y, pt.z);
+      fUV.push(u * 0.9, 1.0 - v);
+    }
+  }
+  const fGeom = buildGridGeometry(fPos, fUV, fCols, fRows, false);
+  const { structural: fStruct, bend: fBend } = buildGridConstraints(fPos, fCols, fRows, false, (c, r, dir) => (r <= 1 && dir === 'h' ? 0.06 : 1.0));
+  const bRightIdx = 0, bLeftIdx = fCols - 1;
+  const rHipA = [fPos[bRightIdx * 3], fPos[bRightIdx * 3 + 1], fPos[bRightIdx * 3 + 2]];
+  const lHipA = [fPos[bLeftIdx * 3], fPos[bLeftIdx * 3 + 1], fPos[bLeftIdx * 3 + 2]];
+
+  const bFront = new ClothPiece({
+    id: 'bikini_front', geometry: fGeom, material: fabricSpec.makeMaterial(),
+    structuralPairs: fStruct, bendPairs: fBend,
+    thickness: 0.008, drag: 0.025, friction: 0.56, density: fabricSpec.density * 0.85, selfCollide: false,
+    fasteners: [
+      { id: 'bikini_hip_r', label: '左侧髋蝴蝶结', side: 'right', anchor: rHipA, members: [{ idx: bRightIdx, offset: [0, 0, 0] }, { idx: fCols, offset: [fPos[fCols * 3] - rHipA[0], fPos[fCols * 3 + 1] - rHipA[1], fPos[fCols * 3 + 2] - rHipA[2]] }], bowAnchor: rHipA, bowIdx: bRightIdx, bowScale: 0.86 },
+      { id: 'bikini_hip_l', label: '右侧髋蝴蝶结', side: 'left', anchor: lHipA, members: [{ idx: bLeftIdx, offset: [0, 0, 0] }, { idx: fCols * 2 - 1, offset: [fPos[(fCols * 2 - 1) * 3] - lHipA[0], fPos[(fCols * 2 - 1) * 3 + 1] - lHipA[1], fPos[(fCols * 2 - 1) * 3 + 2] - lHipA[2]] }], bowAnchor: lHipA, bowIdx: bLeftIdx, bowScale: 0.86 },
+    ],
+  });
+  pieces.push(bFront);
+  ribbons.push(new RibbonTail({ parentCloth: bFront, anchorIdx: bRightIdx, fastenerId: 'bikini_hip_r', segments: 10, segLen: 0.017, width: 0.0072, color: 0x15161b, initialDir: [-0.36, -0.88, 0.28], ringDrift: [-3.2, 0.0, 2.2] }));
+  ribbons.push(new RibbonTail({ parentCloth: bFront, anchorIdx: bRightIdx, segments: 9, segLen: 0.015, width: 0.0052, color: 0x22252e, initialDir: [-0.15, -0.94, 0.28] }));
+  ribbons.push(new RibbonTail({ parentCloth: bFront, anchorIdx: bLeftIdx, fastenerId: 'bikini_hip_l', segments: 10, segLen: 0.017, width: 0.0072, color: 0x15161b, initialDir: [0.36, -0.88, 0.28], ringDrift: [3.2, 0.0, 2.2] }));
+  ribbons.push(new RibbonTail({ parentCloth: bFront, anchorIdx: bLeftIdx, segments: 9, segLen: 0.015, width: 0.0052, color: 0x22252e, initialDir: [0.15, -0.94, 0.28] }));
+
+  // Cheeky sculpted V-back panel: taut rear waistband pinned cleanly at upper glute curve (ZERO hammock sag!)
+  const bkCols = 18, bkRows = 14, bkPos = [], bkUV = [];
+  for (let r = 0; r < bkRows; r++) {
+    const v = r / (bkRows - 1);
+    const halfSpan = Math.PI * (0.48 * Math.pow(1.0 - v, 0.84) + 0.12);
+    for (let c = 0; c < bkCols; c++) {
+      const u = c / (bkCols - 1);
+      const ang = Math.PI + (u - 0.5) * 2.0 * halfSpan;
+      const vDip = Math.cos((u - 0.5) * Math.PI) * 0.018 * (1.0 - v * 0.7);
+      const y = (hipHighY + 0.004 - vDip) - v * (hipHighY - hipLowY - vDip * 0.3);
+      const pt = torsoSurfacePoint(collider, Math.max(hipLowY, y), ang, 0.018 + 0.003 * v);
+      collider.pushPointOutside(pt, 0.014);
+      bkPos.push(pt.x, pt.y, pt.z);
+      bkUV.push(u * 0.9, 1.0 - v);
+    }
+  }
+  const bkGeom = buildGridGeometry(bkPos, bkUV, bkCols, bkRows, false);
+  const { structural: bkStruct, bend: bkBend } = buildGridConstraints(bkPos, bkCols, bkRows, false, (c, r, dir) => (r <= 2 && dir === 'h' ? 0.05 : 1.0));
+  const bkQ1 = Math.floor(bkCols * 0.33), bkMid = Math.floor(bkCols * 0.5), bkQ2 = Math.floor(bkCols * 0.67);
+  pieces.push(new ClothPiece({
+    id: 'bikini_back', geometry: bkGeom, material: fabricSpec.makeMaterial(),
+    structuralPairs: bkStruct, bendPairs: bkBend,
+    thickness: 0.009, drag: 0.025, friction: 0.60, density: fabricSpec.density * 0.85, selfCollide: false,
+    fasteners: [
+      {
+        id: 'bikini_hip_l', hiddenRing: true, side: 'left', anchor: lHipA,
+        members: [
+          { idx: 0, offset: [0, 0, 0] },
+          { idx: bkQ1, offset: [bkPos[bkQ1 * 3] - lHipA[0], bkPos[bkQ1 * 3 + 1] - lHipA[1], bkPos[bkQ1 * 3 + 2] - lHipA[2]] },
+          { idx: bkMid, offset: [bkPos[bkMid * 3] - lHipA[0], bkPos[bkMid * 3 + 1] - lHipA[1], bkPos[bkMid * 3 + 2] - lHipA[2]] },
+        ],
+      },
+      {
+        id: 'bikini_hip_r', hiddenRing: true, side: 'right', anchor: rHipA,
+        members: [
+          { idx: bkCols - 1, offset: [0, 0, 0] },
+          { idx: bkQ2, offset: [bkPos[bkQ2 * 3] - rHipA[0], bkPos[bkQ2 * 3 + 1] - rHipA[1], bkPos[bkQ2 * 3 + 2] - rHipA[2]] },
+        ],
+      },
+    ],
+  }));
+
+  return { id: 'lace_bikini', label: '系带蕾丝比基尼', pieces, ribbons };
+}
+
+/** 8. NEW Alluring Asian Couture Preset: High-Slit Backless Cheongsam / Qipao */
+function buildCheongsamSlit(collider, fabricSpec) {
+  const pieces = [];
+  const ribbons = [];
+  const topY = collider.neckY - 0.004;
+  const hipCutY = collider.hipY - 0.115;
+  const totalLen = 1.04;
+  const neckSideX = 0.056;
+
+  // --- Front contoured bodice -> dramatic narrow bilateral high-slit skirt panel ---
+  const fCols = 28, fRows = 30, fPos = [], fUV = [];
+  for (let r = 0; r < fRows; r++) {
+    const v = r / (fRows - 1);
+    const y = topY - v * totalLen;
+    // Sleek tailored Mandarin halter bodice (ZERO underarm side-wing flare!) -> bilateral high thigh slit!
+    let halfSpan;
+    if (v < 0.24) {
+      halfSpan = Math.PI * (0.17 + Math.pow(v / 0.24, 1.2) * 0.21);
+    } else if (v < 0.48) {
+      halfSpan = Math.PI * (0.38 + ((v - 0.24) / 0.24) * 0.06);
+    } else {
+      const sv = (v - 0.48) / 0.52;
+      halfSpan = Math.PI * (0.36 - sv * 0.08);
+    }
+    for (let c = 0; c < fCols; c++) {
+      const u = c / (fCols - 1);
+      const ang = (u - 0.5) * 2.0 * halfSpan;
+      const slitSway = v > 0.48 ? Math.sin(u * Math.PI * 6.0) * 0.008 * ((v - 0.48) / 0.52) : 0.0;
+      const clear = 0.015 + Math.max(0, v - 0.48) * 0.050 + slitSway;
+      let pt = y >= hipCutY
+        ? torsoSurfacePoint(collider, y, ang, clear)
+        : new THREE.Vector3(
+            Math.sin(ang) * (0.165 + (hipCutY - y) * 0.14 + slitSway),
+            y,
+            Math.cos(ang) * (0.115 + (hipCutY - y) * 0.12 + slitSway * 0.6) + 0.032,
+          );
+      collider.pushPointOutside(pt, 0.015);
+      fPos.push(pt.x, pt.y, pt.z);
+      fUV.push(u * 1.25, 1.0 - v);
+    }
+  }
+  const fGeom = buildGridGeometry(fPos, fUV, fCols, fRows, false);
+  const { structural: fStruct, bend: fBend } = buildGridConstraints(fPos, fCols, fRows, false, (c, r, dir) => (r <= 1 && dir === 'h' ? 0.12 : 1.0));
+
+  const neckC = Math.floor(fCols * 0.5);
+  const nL = Math.max(0, neckC - 3), nR = Math.min(fCols - 1, neckC + 3);
+  const hipRow = 14;
+  const hR = hipRow * fCols, hL = hipRow * fCols + fCols - 1;
+  const wR = 11 * fCols, wL = 11 * fCols + fCols - 1;
+  const nA = [0.0, (fPos[nL * 3 + 1] + fPos[nR * 3 + 1]) * 0.5 + 0.010, (fPos[nL * 3 + 2] + fPos[nR * 3 + 2]) * 0.5 + 0.010];
+  const rHipA = [fPos[hR * 3], fPos[hR * 3 + 1], fPos[hR * 3 + 2]];
+  const lHipA = [fPos[hL * 3], fPos[hL * 3 + 1], fPos[hL * 3 + 2]];
+
+  const qFront = new ClothPiece({
+    id: 'qipao_front', geometry: fGeom, material: fabricSpec.makeMaterial(),
+    structuralPairs: fStruct, bendPairs: fBend,
+    thickness: 0.0085, drag: 0.025, friction: 0.52, density: fabricSpec.density, selfCollide: true,
+    fasteners: [
+      {
+        id: 'qipao_neck', label: '旗袍盘扣', side: 'center', anchor: nA,
+        strapPairs: [
+          { from: [fPos[nL * 3], fPos[nL * 3 + 1], fPos[nL * 3 + 2] + 0.006], to: [-neckSideX, collider.neckY + 0.026, -0.020], nape: [0.0, collider.neckY + 0.022, -0.073], midZ: 0.024 },
+          { from: [fPos[nR * 3], fPos[nR * 3 + 1], fPos[nR * 3 + 2] + 0.006], to: [neckSideX, collider.neckY + 0.026, -0.020], nape: [0.0, collider.neckY + 0.022, -0.073], midZ: 0.024 },
+        ],
+        members: [
+          { idx: nL, offset: [fPos[nL * 3] - nA[0], fPos[nL * 3 + 1] - nA[1], fPos[nL * 3 + 2] - nA[2]] },
+          { idx: nR, offset: [fPos[nR * 3] - nA[0], fPos[nR * 3 + 1] - nA[1], fPos[nR * 3 + 2] - nA[2]] },
+          { idx: neckC, offset: [fPos[neckC * 3] - nA[0], fPos[neckC * 3 + 1] - nA[1], fPos[neckC * 3 + 2] - nA[2]] },
+        ],
+        bowAnchor: nA, bowIdx: -1, bowScale: 0.78,
+      },
+      {
+        id: 'qipao_right', label: '左侧高衩结', side: 'right', anchor: rHipA,
+        members: [
+          { idx: hR, offset: [0, 0, 0] },
+          { idx: wR, offset: [fPos[wR * 3] - rHipA[0], fPos[wR * 3 + 1] - rHipA[1], fPos[wR * 3 + 2] - rHipA[2]] },
+        ],
+        bowAnchor: rHipA, bowIdx: hR, bowScale: 0.88,
+      },
+      {
+        id: 'qipao_left', label: '右侧高衩结', side: 'left', anchor: lHipA,
+        members: [
+          { idx: hL, offset: [0, 0, 0] },
+          { idx: wL, offset: [fPos[wL * 3] - lHipA[0], fPos[wL * 3 + 1] - lHipA[1], fPos[wL * 3 + 2] - lHipA[2]] },
+        ],
+        bowAnchor: lHipA, bowIdx: hL, bowScale: 0.88,
+      },
+    ],
+  });
+  pieces.push(qFront);
+  ribbons.push(new RibbonTail({ parentCloth: qFront, anchorIdx: neckC, fastenerId: 'qipao_neck', segments: 6, segLen: 0.012, width: 0.0056, color: 0x15161b, initialDir: [0.0, -0.86, 0.50], ringDrift: [0.0, 0.0, 2.3] }));
+  ribbons.push(new RibbonTail({ parentCloth: qFront, anchorIdx: hR, fastenerId: 'qipao_right', segments: 11, segLen: 0.0175, width: 0.0076, color: 0x15161b, initialDir: [-0.36, -0.88, 0.28], ringDrift: [-3.2, 0.0, 2.2] }));
+  ribbons.push(new RibbonTail({ parentCloth: qFront, anchorIdx: hL, fastenerId: 'qipao_left', segments: 11, segLen: 0.0175, width: 0.0076, color: 0x15161b, initialDir: [0.36, -0.88, 0.28], ringDrift: [3.2, 0.0, 2.2] }));
+
+  // --- Backless low-waist rear high-slit panel draping smoothly over glutes & legs ---
+  const bCols = 22, bRows = 22, bPos = [], bUV = [];
+  const backTopY = rHipA[1] + 0.015;
+  const backLen = backTopY - (topY - totalLen);
+  for (let r = 0; r < bRows; r++) {
+    const v = r / (bRows - 1);
+    const y = backTopY - v * backLen;
+    const halfSpan = Math.PI * (0.43 - v * 0.14);
+    for (let c = 0; c < bCols; c++) {
+      const u = c / (bCols - 1);
+      const ang = Math.PI + (u - 0.5) * 2.0 * halfSpan;
+      const pt = torsoSurfacePoint(collider, Math.max(hipCutY, y), ang, 0.024 + v * 0.044);
+      if (y < hipCutY) {
+        const t = (hipCutY - y) / 0.30;
+        pt.y = y; pt.x *= 1.0 + 0.06 * t; pt.z -= 0.024 * t;
+      }
+      collider.pushPointOutside(pt, 0.016);
+      bPos.push(pt.x, pt.y, pt.z);
+      bUV.push(u * 1.1, 1.0 - v);
+    }
+  }
+  const bGeom = buildGridGeometry(bPos, bUV, bCols, bRows, false);
+  const { structural: bStruct, bend: bBend } = buildGridConstraints(bPos, bCols, bRows, false, (c, r, dir) => (r <= 1 && dir === 'h' ? 0.06 : 1.0));
+  const qbQ1 = Math.floor(bCols * 0.35), qbQ2 = Math.floor(bCols * 0.65);
+  pieces.push(new ClothPiece({
+    id: 'qipao_back', geometry: bGeom, material: fabricSpec.makeMaterial(),
+    structuralPairs: bStruct, bendPairs: bBend,
+    thickness: 0.010, drag: 0.025, friction: 0.52, density: fabricSpec.density, selfCollide: false,
+    fasteners: [
+      {
+        id: 'qipao_left', hiddenRing: true, side: 'left', anchor: lHipA,
+        members: [
+          { idx: 0, offset: [0, 0, 0] },
+          { idx: qbQ1, offset: [bPos[qbQ1 * 3] - lHipA[0], bPos[qbQ1 * 3 + 1] - lHipA[1], bPos[qbQ1 * 3 + 2] - lHipA[2]] },
+        ],
+      },
+      {
+        id: 'qipao_right', hiddenRing: true, side: 'right', anchor: rHipA,
+        members: [
+          { idx: bCols - 1, offset: [0, 0, 0] },
+          { idx: qbQ2, offset: [bPos[qbQ2 * 3] - rHipA[0], bPos[qbQ2 * 3 + 1] - rHipA[1], bPos[qbQ2 * 3 + 2] - rHipA[2]] },
+        ],
+      },
+    ],
+  }));
+
+  return { id: 'cheongsam_slit', label: '高开衩挂脖旗袍', pieces, ribbons };
+}
+
+/** 9. NEW Alluring Couture Preset: Plunging Deep-V Front-Split Sheer Babydoll Slip */
+function buildSlipBabydoll(collider, fabricSpec) {
+  const pieces = [];
+  const ribbons = [];
+  const strapApexY = collider.shoulderY - 0.032;
+  const skirtLen = 0.57;
+  const hipCutY = collider.hipY - 0.115;
+  const neckSideX = 0.056;
+
+  // Build symmetric Left & Right open-front sheer babydoll panels meeting at an under-bust cleavage bow!
+  const buildHalf = (sideSign, id) => {
+    const cols = 20, rows = 20, pos = [], uv = [];
+    for (let r = 0; r < rows; r++) {
+      const v = r / (rows - 1);
+      // Center-front edge parts gently below the under-bust bow into a romantic flutter split!
+      const startAng = sideSign * (v < 0.24 ? 0.015 : (0.015 + Math.pow((v - 0.24) / 0.76, 1.15) * 0.19));
+      const endAng = sideSign * (Math.PI * (0.72 + v * 0.18));
+      for (let c = 0; c < cols; c++) {
+        const u = c / (cols - 1); // u=0 at center front, u=1 at open back
+        const ang = startAng + u * (endAng - startAng);
+        // Plunging deep-V front neckline -> strap peak -> deep low-cut underarm & open-back scoop (ZERO arm grazing!)
+        const peak = Math.exp(-(((u - 0.26) / 0.18) ** 2));
+        const frontPlunge = Math.exp(-((u / 0.18) ** 2)) * 0.105;
+        const backScoop = Math.pow(Math.max(0, (u - 0.28) / 0.72), 1.12) * 0.220;
+        const topY = strapApexY + 0.008 * peak - frontPlunge - backScoop;
+        const hemWave = Math.sin(u * Math.PI * 5.0) * 0.014;
+        const y = topY - v * (skirtLen - frontPlunge * 0.72 - backScoop * 0.78 + hemWave);
+        // Snug underarm rib hug -> airy micro-pleated sheer babydoll A-line flare below bust!
+        const pleat = Math.sin(u * Math.PI * 9.0) * 0.012 * Math.pow(v, 1.35);
+        const flare = 0.016 + Math.pow(v, 1.45) * 0.082 + pleat;
+        let pt = y >= hipCutY
+          ? torsoSurfacePoint(collider, y, ang, flare)
+          : new THREE.Vector3(
+              Math.sin(ang) * (0.185 + (hipCutY - y) * 0.34 + pleat),
+              y,
+              Math.cos(ang) * (0.125 + (hipCutY - y) * 0.26 + pleat * 0.7) + 0.012,
+            );
+        collider.pushPointOutside(pt, 0.015);
+        pos.push(pt.x, pt.y, pt.z);
+        uv.push(u * 1.15, 1.0 - v);
+      }
+    }
+    const geom = buildGridGeometry(pos, uv, cols, rows, false);
+    const { structural, bend } = buildGridConstraints(pos, cols, rows, false, (c, r, dir) => (r <= 1 && dir === 'h' ? 0.14 : 1.0));
+    const strapIdx = Math.round(cols * 0.28);
+    const bowRow = 4;
+    const bowIdx = bowRow * cols;
+    const backIdx = cols - 1;
+    return {
+      geom, structural, bend, pos, cols, rows, strapIdx, bowIdx, backIdx,
+      strapA: [pos[strapIdx * 3], pos[strapIdx * 3 + 1] + 0.006, pos[strapIdx * 3 + 2] + 0.005],
+      bowA: [pos[bowIdx * 3], pos[bowIdx * 3 + 1], pos[bowIdx * 3 + 2]],
+      backA: [pos[backIdx * 3], pos[backIdx * 3 + 1], pos[backIdx * 3 + 2]],
+    };
+  };
+
+  const hR = buildHalf(-1, 'babydoll_r');
+  const hL = buildHalf(1, 'babydoll_l');
+  const centerBow = [
+    0.0,
+    (hR.bowA[1] + hL.bowA[1]) * 0.5 + 0.004,
+    Math.max(hR.bowA[2], hL.bowA[2]) + 0.008,
+  ];
+
+  const pR = new ClothPiece({
+    id: 'babydoll_r', geometry: hR.geom, material: fabricSpec.makeMaterial(),
+    structuralPairs: hR.structural, bendPairs: hR.bend,
+    thickness: 0.0082, drag: 0.028, friction: 0.46, density: fabricSpec.density * 0.80, selfCollide: true,
+    fasteners: [
+      {
+        id: 'babydoll_sr', label: '左细肩带', side: 'right', anchor: hR.strapA,
+        strapTarget: [-neckSideX, collider.neckY + 0.028, -0.020], strapNape: [0.0, collider.neckY + 0.024, -0.073],
+        members: [
+          { idx: hR.strapIdx, offset: [0, -0.006, -0.005] },
+          { idx: hR.backIdx, offset: [hR.backA[0] - hR.strapA[0], hR.backA[1] - hR.strapA[1], hR.backA[2] - hR.strapA[2]] },
+        ],
+        bowAnchor: hR.strapA, bowIdx: hR.strapIdx, bowScale: 0.66,
+      },
+      {
+        id: 'babydoll_center', label: '胸前蝴蝶结', side: 'center', anchor: centerBow,
+        members: [
+          { idx: hR.bowIdx, offset: [hR.bowA[0] - centerBow[0], hR.bowA[1] - centerBow[1], hR.bowA[2] - centerBow[2]] },
+          { idx: 0, offset: [hR.pos[0] - centerBow[0], hR.pos[1] - centerBow[1], hR.pos[2] - centerBow[2]] },
+        ],
+        bowAnchor: centerBow, bowIdx: -1, bowScale: 0.84,
+      },
+    ],
+  });
+  const pL = new ClothPiece({
+    id: 'babydoll_l', geometry: hL.geom, material: fabricSpec.makeMaterial(),
+    structuralPairs: hL.structural, bendPairs: hL.bend,
+    thickness: 0.0082, drag: 0.028, friction: 0.46, density: fabricSpec.density * 0.80, selfCollide: true,
+    fasteners: [
+      {
+        id: 'babydoll_sl', label: '右细肩带', side: 'left', anchor: hL.strapA,
+        strapTarget: [neckSideX, collider.neckY + 0.028, -0.020], strapNape: [0.0, collider.neckY + 0.024, -0.073],
+        members: [
+          { idx: hL.strapIdx, offset: [0, -0.006, -0.005] },
+          { idx: hL.backIdx, offset: [hL.backA[0] - hL.strapA[0], hL.backA[1] - hL.strapA[1], hL.backA[2] - hL.strapA[2]] },
+        ],
+        bowAnchor: hL.strapA, bowIdx: hL.strapIdx, bowScale: 0.66,
+      },
+      {
+        id: 'babydoll_center', hiddenRing: true, side: 'center', anchor: centerBow,
+        members: [
+          { idx: hL.bowIdx, offset: [hL.bowA[0] - centerBow[0], hL.bowA[1] - centerBow[1], hL.bowA[2] - centerBow[2]] },
+          { idx: 0, offset: [hL.pos[0] - centerBow[0], hL.pos[1] - centerBow[1], hL.pos[2] - centerBow[2]] },
+        ],
+      },
+    ],
+  });
+  pieces.push(pR, pL);
+  ribbons.push(new RibbonTail({ parentCloth: pR, anchorIdx: hR.strapIdx, fastenerId: 'babydoll_sr', segments: 6, segLen: 0.0125, width: 0.0055, color: 0x15161b, initialDir: [-0.26, -0.82, 0.48], ringDrift: [-1.4, 0.0, 2.2] }));
+  ribbons.push(new RibbonTail({ parentCloth: pL, anchorIdx: hL.strapIdx, fastenerId: 'babydoll_sl', segments: 6, segLen: 0.0125, width: 0.0055, color: 0x15161b, initialDir: [0.26, -0.82, 0.48], ringDrift: [1.4, 0.0, 2.2] }));
+  ribbons.push(new RibbonTail({ parentCloth: pR, anchorIdx: hR.bowIdx, fastenerId: 'babydoll_center', segments: 10, segLen: 0.016, width: 0.0072, color: 0x15161b, initialDir: [-0.14, -0.92, 0.36], ringDrift: [0.0, 0.0, 2.6] }));
+  ribbons.push(new RibbonTail({ parentCloth: pL, anchorIdx: hL.bowIdx, segments: 9, segLen: 0.0145, width: 0.0054, color: 0x22252e, initialDir: [0.14, -0.92, 0.36] }));
+
+  return { id: 'slip_babydoll', label: '深V系带蕾丝睡裙', pieces, ribbons };
+}
+
+/** 10. NEW Alluring Two-Piece: Cropped Sweetheart Bustier & Knife-Pleated Micro-Mini Skirt */
+function buildCutoutCorset(collider, fabricSpec) {
+  const pieces = [];
+  const ribbons = [];
+  const neckSideX = 0.056;
+
+  // --- Cropped Sweetheart Bustier Top (exposes slender bare waist & navel!) ---
+  const tCols = 28, tRows = 14, tPos = [], tUV = [];
+  const bustTopY = collider.shoulderY - 0.042;
+  const bustLen = 0.168;
+  for (let r = 0; r < tRows; r++) {
+    const v = r / (tRows - 1);
+    const halfSpan = Math.PI * (0.48 + 0.08 * v);
+    for (let c = 0; c < tCols; c++) {
+      const u = c / (tCols - 1);
+      const ang = (u - 0.5) * 2.0 * halfSpan;
+      // Dramatic sweetheart twin bust peaks & plunging center dip
+      const peakL = Math.exp(-(((u - 0.28) / 0.17) ** 2));
+      const peakR = Math.exp(-(((u - 0.72) / 0.17) ** 2));
+      const heart = 0.032 * (peakL + peakR) - 0.046 * Math.exp(-(((u - 0.5) / 0.13) ** 2));
+      const botArch = 0.018 * Math.exp(-(((u - 0.5) / 0.24) ** 2)); // subtle V-hem above waist
+      const y = (bustTopY + heart) - v * (bustLen + botArch);
+      const pt = torsoSurfacePoint(collider, y, ang, 0.016 + 0.008 * Math.cos((u - 0.5) * Math.PI));
+      collider.pushPointOutside(pt, 0.014);
+      tPos.push(pt.x, pt.y, pt.z);
+      tUV.push(u * 1.2, 1.0 - v);
+    }
+  }
+  const tGeom = buildGridGeometry(tPos, tUV, tCols, tRows, false);
+  const { structural: tStruct, bend: tBend } = buildGridConstraints(tPos, tCols, tRows, false, (c, r, dir) => ((r <= 1 || r >= tRows - 2) && dir === 'h' ? 0.12 : 1.0));
+  const srIdx = Math.round(tCols * 0.28), slIdx = Math.round(tCols * 0.72);
+  const srA = [tPos[srIdx * 3], tPos[srIdx * 3 + 1] + 0.006, tPos[srIdx * 3 + 2] + 0.006];
+  const slA = [tPos[slIdx * 3], tPos[slIdx * 3 + 1] + 0.006, tPos[slIdx * 3 + 2] + 0.006];
+
+  const bustier = new ClothPiece({
+    id: 'corset_top', geometry: tGeom, material: fabricSpec.makeMaterial(),
+    structuralPairs: tStruct, bendPairs: tBend,
+    thickness: 0.0085, drag: 0.024, friction: 0.54, density: fabricSpec.density * 0.90, selfCollide: true,
+    fasteners: [
+      {
+        id: 'corset_sr', label: '左抹胸肩带', side: 'right', anchor: srA,
+        strapTarget: [-neckSideX, collider.neckY + 0.028, -0.020], strapNape: [0.0, collider.neckY + 0.024, -0.073],
+        members: [
+          { idx: srIdx, offset: [0, -0.006, -0.006] },
+          { idx: 0, offset: [tPos[0] - srA[0], tPos[1] - srA[1], tPos[2] - srA[2]] },
+          { idx: (tRows - 1) * tCols, offset: [tPos[(tRows - 1) * tCols * 3] - srA[0], tPos[(tRows - 1) * tCols * 3 + 1] - srA[1], tPos[(tRows - 1) * tCols * 3 + 2] - srA[2]] },
+        ],
+        bowAnchor: srA, bowIdx: srIdx, bowScale: 0.70,
+      },
+      {
+        id: 'corset_sl', label: '右抹胸肩带', side: 'left', anchor: slA,
+        strapTarget: [neckSideX, collider.neckY + 0.028, -0.020], strapNape: [0.0, collider.neckY + 0.024, -0.073],
+        members: [
+          { idx: slIdx, offset: [0, -0.006, -0.006] },
+          { idx: tCols - 1, offset: [tPos[(tCols - 1) * 3] - slA[0], tPos[(tCols - 1) * 3 + 1] - slA[1], tPos[(tCols - 1) * 3 + 2] - slA[2]] },
+          { idx: tRows * tCols - 1, offset: [tPos[(tRows * tCols - 1) * 3] - slA[0], tPos[(tRows * tCols - 1) * 3 + 1] - slA[1], tPos[(tRows * tCols - 1) * 3 + 2] - slA[2]] },
+        ],
+        bowAnchor: slA, bowIdx: slIdx, bowScale: 0.70,
+      },
+    ],
+  });
+  pieces.push(bustier);
+  ribbons.push(new RibbonTail({ parentCloth: bustier, anchorIdx: srIdx, fastenerId: 'corset_sr', segments: 6, segLen: 0.012, width: 0.0056, color: 0x15161b, initialDir: [-0.26, -0.82, 0.48], ringDrift: [-1.4, 0.0, 2.2] }));
+  ribbons.push(new RibbonTail({ parentCloth: bustier, anchorIdx: slIdx, fastenerId: 'corset_sl', segments: 6, segLen: 0.012, width: 0.0056, color: 0x15161b, initialDir: [0.26, -0.82, 0.48], ringDrift: [1.4, 0.0, 2.2] }));
+
+  // --- Low-Rise Knife-Pleated Micro-Mini Wrap Skirt (front + cheeky rear wrap!) ---
+  const hipBaseY = collider.hipY + 0.056;
+  const hipCutY = collider.hipY - 0.115;
+  const miniLen = 0.210;
+  const sCols = 32, sRows = 15, sPos = [], sUV = [];
+  for (let r = 0; r < sRows; r++) {
+    const v = r / (sRows - 1);
+    const halfSpan = Math.PI * (0.55 - 0.01 * v);
+    for (let c = 0; c < sCols; c++) {
+      const u = c / (sCols - 1);
+      const ang = (u - 0.5) * 2.0 * halfSpan;
+      const dip = Math.cos((u - 0.5) * Math.PI) * 0.030;
+      const y = (hipBaseY - dip) - v * (miniLen + 0.025 * Math.cos((u - 0.5) * Math.PI));
+      const pleat = Math.sin(u * Math.PI * 14.0) * 0.013 * (0.20 + 0.80 * v);
+      const flare = 0.018 + v * v * 0.044 + pleat;
+      const pt = torsoSurfacePoint(collider, Math.max(hipCutY, y), ang, flare);
+      if (y < hipCutY) {
+        const t = (hipCutY - y) / 0.15;
+        pt.y = y; pt.x *= 1.0 + 0.11 * t; pt.z = pt.z * (1.0 + 0.06 * t) + 0.018 * t + pleat * 0.5;
+      }
+      collider.pushPointOutside(pt, 0.015);
+      sPos.push(pt.x, pt.y, pt.z);
+      sUV.push(u * 1.4, 1.0 - v);
+    }
+  }
+  const sGeom = buildGridGeometry(sPos, sUV, sCols, sRows, false);
+  const { structural: sStruct, bend: sBend } = buildGridConstraints(sPos, sCols, sRows, false, (c, r, dir) => (r <= 1 && dir === 'h' ? 0.10 : 1.0));
+  const rTie = 0, lTie = sCols - 1;
+  const rHipA = [sPos[rTie * 3], sPos[rTie * 3 + 1], sPos[rTie * 3 + 2]];
+  const lHipA = [sPos[lTie * 3], sPos[lTie * 3 + 1], sPos[lTie * 3 + 2]];
+
+  const microF = new ClothPiece({
+    id: 'micro_front', geometry: sGeom, material: fabricSpec.makeMaterial(),
+    structuralPairs: sStruct, bendPairs: sBend,
+    thickness: 0.0085, drag: 0.022, friction: 0.52, density: fabricSpec.density, selfCollide: true,
+    fasteners: [
+      { id: 'micro_right', label: '左侧短裙结', side: 'right', anchor: rHipA, members: [{ idx: rTie, offset: [0, 0, 0] }, { idx: sCols, offset: [sPos[sCols * 3] - rHipA[0], sPos[sCols * 3 + 1] - rHipA[1], sPos[sCols * 3 + 2] - rHipA[2]] }], bowAnchor: rHipA, bowIdx: rTie, bowScale: 0.88 },
+      { id: 'micro_left', label: '右侧短裙结', side: 'left', anchor: lHipA, members: [{ idx: lTie, offset: [0, 0, 0] }, { idx: sCols * 2 - 1, offset: [sPos[(sCols * 2 - 1) * 3] - lHipA[0], sPos[(sCols * 2 - 1) * 3 + 1] - lHipA[1], sPos[(sCols * 2 - 1) * 3 + 2] - lHipA[2]] }], bowAnchor: lHipA, bowIdx: lTie, bowScale: 0.88 },
+    ],
+  });
+  pieces.push(microF);
+  ribbons.push(new RibbonTail({ parentCloth: microF, anchorIdx: rTie, fastenerId: 'micro_right', segments: 10, segLen: 0.017, width: 0.0076, color: 0x15161b, initialDir: [-0.36, -0.88, 0.28], ringDrift: [-3.2, 0.0, 2.2] }));
+  ribbons.push(new RibbonTail({ parentCloth: microF, anchorIdx: lTie, fastenerId: 'micro_left', segments: 10, segLen: 0.017, width: 0.0076, color: 0x15161b, initialDir: [0.36, -0.88, 0.28], ringDrift: [3.2, 0.0, 2.2] }));
+
+  // Rear pleated micro-mini panel (taut tailored rear waistband across lower back — ZERO center V-sag!)
+  const bCols = 24, bRows = 14, bPos = [], bUV = [];
+  for (let r = 0; r < bRows; r++) {
+    const v = r / (bRows - 1);
+    const halfSpan = Math.PI * (0.48 - 0.01 * v);
+    for (let c = 0; c < bCols; c++) {
+      const u = c / (bCols - 1);
+      const ang = Math.PI + (u - 0.5) * 2.0 * halfSpan;
+      const y = (hipBaseY + 0.018) - v * (miniLen + 0.020);
+      const pleat = Math.sin(u * Math.PI * 10.0) * 0.011 * v;
+      const pt = torsoSurfacePoint(collider, Math.max(hipCutY, y), ang, 0.022 + v * v * 0.042 + pleat);
+      if (y < hipCutY) {
+        const t = (hipCutY - y) / 0.15;
+        pt.y = y; pt.x *= 1.0 + 0.11 * t; pt.z = pt.z * (1.0 + 0.06 * t) - 0.022 * t;
+      }
+      collider.pushPointOutside(pt, 0.016);
+      bPos.push(pt.x, pt.y, pt.z);
+      bUV.push(u * 1.25, 1.0 - v);
+    }
+  }
+  const bGeom = buildGridGeometry(bPos, bUV, bCols, bRows, false);
+  const { structural: bStruct, bend: bBend } = buildGridConstraints(bPos, bCols, bRows, false, (c, r, dir) => (r <= 1 && dir === 'h' ? 0.05 : (r === 2 && dir === 'h' ? 0.14 : 1.0)));
+  const mbQ1 = Math.floor(bCols * 0.33), mbMid = Math.floor(bCols * 0.5), mbQ2 = Math.floor(bCols * 0.67);
+  pieces.push(new ClothPiece({
+    id: 'micro_back', geometry: bGeom, material: fabricSpec.makeMaterial(),
+    structuralPairs: bStruct, bendPairs: bBend,
+    thickness: 0.010, drag: 0.022, friction: 0.56, density: fabricSpec.density, selfCollide: false,
+    fasteners: [
+      {
+        id: 'micro_left', hiddenRing: true, side: 'left', anchor: lHipA,
+        members: [
+          { idx: 0, offset: [0, 0, 0] },
+          { idx: mbQ1, offset: [bPos[mbQ1 * 3] - lHipA[0], bPos[mbQ1 * 3 + 1] - lHipA[1], bPos[mbQ1 * 3 + 2] - lHipA[2]] },
+          { idx: mbMid, offset: [bPos[mbMid * 3] - lHipA[0], bPos[mbMid * 3 + 1] - lHipA[1], bPos[mbMid * 3 + 2] - lHipA[2]] },
+        ],
+      },
+      {
+        id: 'micro_right', hiddenRing: true, side: 'right', anchor: rHipA,
+        members: [
+          { idx: bCols - 1, offset: [0, 0, 0] },
+          { idx: mbQ2, offset: [bPos[mbQ2 * 3] - rHipA[0], bPos[mbQ2 * 3 + 1] - rHipA[1], bPos[mbQ2 * 3 + 2] - rHipA[2]] },
+        ],
+      },
+    ],
+  }));
+
+  return { id: 'cutout_corset', label: '抹胸百褶超短裙', pieces, ribbons };
+}
+
 export const GARMENT_PRESETS = [
   { id: 'lace_ensemble', label: '蕾丝裹裙+披肩', build: buildLaceEnsemble },
+  { id: 'lace_bikini', label: '系带蕾丝比基尼', build: buildLaceBikini },
+  { id: 'cheongsam_slit', label: '高开衩挂脖旗袍', build: buildCheongsamSlit },
+  { id: 'slip_babydoll', label: '深V系带蕾丝睡裙', build: buildSlipBabydoll },
+  { id: 'cutout_corset', label: '抹胸百褶超短裙', build: buildCutoutCorset },
   { id: 'pleated_sarong', label: '百褶高开衩裹裙', build: buildPleatedSarong },
   { id: 'halter_dress', label: '系带露背连衣裙', build: buildHalterDress },
   { id: 'studio_apron', label: '系带工作室围裙', build: buildStudioApron },

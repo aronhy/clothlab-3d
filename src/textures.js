@@ -390,8 +390,86 @@ function buildTailoredWeaveCanvas(baseHex, stripeHex, opts = {}) {
   return tex;
 }
 
+/**
+ * Fine obsidian micro-tulle / sheer mesh with delicate diamond weave, sleek corded
+ * satin top trim, and dainty picot bottom edging so porcelain curves glow through.
+ */
+function buildSheerMeshSet() {
+  const S = 512;
+  const colorC = makeCanvas(S, S);
+  const alphaC = makeCanvas(S, S);
+  const cc = colorC.getContext('2d');
+  const ac = alphaC.getContext('2d');
+
+  cc.fillStyle = '#0c0d11';
+  cc.fillRect(0, 0, S, S);
+  ac.fillStyle = '#4a4a4a';
+  ac.fillRect(0, 0, S, S);
+
+  // Fine diagonal diamond tulle mesh
+  ac.strokeStyle = 'rgba(210,210,210,0.88)';
+  ac.lineWidth = 1.25;
+  const step = 12;
+  ac.beginPath();
+  for (let i = -S; i <= S * 2; i += step) {
+    ac.moveTo(i, 0); ac.lineTo(i + S, S);
+    ac.moveTo(i, 0); ac.lineTo(i - S, S);
+  }
+  ac.stroke();
+
+  // Subtle satin piping band at top & delicate picot border at bottom
+  ac.fillStyle = '#f8f8f8';
+  ac.fillRect(0, 0, S, 16);
+  ac.fillRect(0, S - 10, S, 10);
+  cc.fillStyle = '#07080b';
+  cc.fillRect(0, 0, S, 16);
+  cc.fillRect(0, S - 10, S, 10);
+  cc.fillStyle = '#242934';
+  cc.fillRect(0, 14, S, 2);
+
+  const mkTex = (canvas, isColor = false) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  return { map: mkTex(colorC, true), alphaMap: mkTex(alphaC, false) };
+}
+
+/**
+ * Rich ruby-crimson color map matching black Chantilly lace's exact alpha & bump maps.
+ */
+function buildCrimsonLaceColorTex() {
+  const S = 512;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, S);
+  g.addColorStop(0.0, '#5a0717');
+  g.addColorStop(0.18, '#9c1028');
+  g.addColorStop(0.82, '#a8132d');
+  g.addColorStop(1.0, '#6a081a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  // Richer deep ruby satin piping at top edge
+  ctx.fillStyle = '#4e0512';
+  ctx.fillRect(0, 0, S, 12);
+  ctx.fillStyle = '#d13652';
+  ctx.fillRect(0, 11, S, 1.5);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 6;
+  return tex;
+}
+
 export function createFabricLibrary() {
   const lace = buildBlackLaceSet();
+  const crimsonLaceMap = buildCrimsonLaceColorTex();
+  const sheerMesh = buildSheerMeshSet();
   const satinTex = buildTailoredWeaveCanvas('#f0ebe2', '#ffffff', { grain: 0.035, topStitch: 'rgba(210,198,178,0.65)', hemShade: 'rgba(182,170,152,0.28)' });
   const satinBump = buildTailoredWeaveCanvas('#808080', '#a8a8a8', { grain: 0.04, bump: true });
   const champagneTex = buildTailoredWeaveCanvas('#dfd0b6', '#fff5e4', { grain: 0.04, topStitch: 'rgba(170,145,105,0.6)', hemShade: 'rgba(135,112,78,0.28)' });
@@ -409,6 +487,26 @@ export function createFabricLibrary() {
         color: 0xffffff, map: lace.map, alphaMap: lace.alphaMap, bumpMap: lace.bumpMap, bumpScale: 0.0045,
         transparent: true, alphaTest: 0.10, opacity: 0.98, roughness: 0.56, metalness: 0.04,
         sheen: 0.32, sheenColor: new THREE.Color(0x525b68), side: THREE.DoubleSide, depthWrite: true,
+      }),
+    },
+    crimson_lace: {
+      label: '绯红蕾丝',
+      bendFactor: 0.66,
+      density: 0.84,
+      makeMaterial: () => new THREE.MeshPhysicalMaterial({
+        color: 0xffffff, map: crimsonLaceMap, alphaMap: lace.alphaMap, bumpMap: lace.bumpMap, bumpScale: 0.0048,
+        transparent: true, alphaTest: 0.10, opacity: 0.98, roughness: 0.50, metalness: 0.04,
+        sheen: 0.48, sheenColor: new THREE.Color(0xf05c76), side: THREE.DoubleSide, depthWrite: true,
+      }),
+    },
+    sheer_mesh: {
+      label: '透肤黑纱',
+      bendFactor: 0.52,
+      density: 0.62,
+      makeMaterial: () => new THREE.MeshPhysicalMaterial({
+        color: 0xffffff, map: sheerMesh.map, alphaMap: sheerMesh.alphaMap,
+        transparent: true, alphaTest: 0.04, opacity: 0.62, roughness: 0.34, metalness: 0.04,
+        sheen: 0.50, sheenColor: new THREE.Color(0x8894a8), side: THREE.DoubleSide, depthWrite: false,
       }),
     },
     ivory_satin: {

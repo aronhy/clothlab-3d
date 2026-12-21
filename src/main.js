@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=12';
-import { createFabricLibrary } from './textures.js?v=14';
-import { GARMENT_PRESETS } from './garments.js?v=36';
+import { createFabricLibrary } from './textures.js?v=37';
+import { GARMENT_PRESETS } from './garments.js?v=38';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=32';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=32';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=37';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
