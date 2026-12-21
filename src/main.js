@@ -7,7 +7,7 @@ import { GARMENT_PRESETS } from './garments.js?v=43';
 import { importCustomGarmentFile } from './cloth-importer.js?v=43';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=43';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=43';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=44';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -684,6 +684,141 @@ function updateHandPose(dt, nowMs) {
   handState.pinchPre.visible = pinchW >= openW;
 }
 
+// ---------- Articulated 3D Chrome & Brass Dressmaker's Scissors ----------
+const scissorsState = {
+  root: new THREE.Group(),
+  bladeTop: new THREE.Group(),
+  bladeBot: new THREE.Group(),
+  targetPos: new THREE.Vector3(0.18, 0.92, 0.24),
+  curPos: new THREE.Vector3(0.18, 0.92, 0.24),
+  rollAngle: 2.48,
+  targetRoll: 2.48,
+  openAngle: 0.26,
+  targetOpen: 0.26,
+  snipPhase: 0.0,
+  visible: false,
+  lastActiveTime: 0,
+  scaleCur: 0.001,
+};
+
+function buildScissors3D() {
+  const steelMat = new THREE.MeshPhysicalMaterial({
+    color: 0xeaf0f6, metalness: 0.88, roughness: 0.16, clearcoat: 0.55, clearcoatRoughness: 0.14,
+    envMap: studioPorcelainEnv, envMapIntensity: 0.95,
+  });
+  const handleMat = new THREE.MeshPhysicalMaterial({
+    color: 0x1b1f27, metalness: 0.34, roughness: 0.28, clearcoat: 0.38, clearcoatRoughness: 0.22,
+    envMap: studioPorcelainEnv, envMapIntensity: 0.65,
+  });
+  const goldMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8c146, metalness: 0.84, roughness: 0.20, clearcoat: 0.45,
+    envMap: studioPorcelainEnv, envMapIntensity: 0.9,
+  });
+
+  const makeBladeHalf = (sign) => {
+    const grp = new THREE.Group();
+    const shape = new THREE.Shape();
+    // Sharp inner cutting edge along y = 0, sculpted spine curving to razor tip at x = +0.088
+    shape.moveTo(-0.044, 0.0);
+    shape.lineTo(0.088, 0.0);
+    shape.quadraticCurveTo(0.056, sign * 0.0115, 0.006, sign * 0.0128);
+    shape.lineTo(-0.044, sign * 0.0085);
+    shape.closePath();
+
+    const bladeGeo = new THREE.ExtrudeGeometry(shape, {
+      depth: 0.0020, bevelEnabled: true, bevelThickness: 0.0008, bevelSize: 0.0007, bevelSegments: 2,
+    });
+    bladeGeo.translate(0, 0, sign > 0 ? 0.0003 : -0.0023);
+    const bladeMesh = new THREE.Mesh(bladeGeo, steelMat);
+    bladeMesh.castShadow = true;
+    grp.add(bladeMesh);
+
+    // Satin-black sculpted handle shank
+    const shankCurve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(-0.036, sign * 0.0045, sign * 0.0012),
+      new THREE.Vector3(-0.056, sign * 0.0085, sign * 0.0012),
+      new THREE.Vector3(-0.068, sign * 0.0155, sign * 0.0012),
+    );
+    const shank = new THREE.Mesh(new THREE.TubeGeometry(shankCurve, 12, 0.0033, 10, false), handleMat);
+    shank.castShadow = true;
+    grp.add(shank);
+
+    // Ergonomic oval finger loop (smaller thumb loop on top, elongated dressmaker's loop on bottom)
+    const loopRadius = sign > 0 ? 0.0145 : 0.0178;
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(loopRadius, 0.0034, 12, 32), handleMat);
+    loop.position.set(sign > 0 ? -0.082 : -0.088, sign * (sign > 0 ? 0.022 : 0.025), sign * 0.0012);
+    loop.scale.set(sign > 0 ? 1.18 : 1.38, 0.86, 0.72);
+    loop.rotation.z = sign * 0.22;
+    loop.castShadow = true;
+    grp.add(loop);
+
+    // Delicate gold collar accent where steel meets satin handle
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.0040, 0.0040, 0.0055, 12), goldMat);
+    collar.rotation.z = Math.PI * 0.5;
+    collar.position.set(-0.038, sign * 0.0045, sign * 0.0012);
+    grp.add(collar);
+    return grp;
+  };
+
+  scissorsState.bladeTop = makeBladeHalf(1);
+  scissorsState.bladeBot = makeBladeHalf(-1);
+
+  // Brass center pivot screw matching ClothLab's signature golden rings
+  const pivotScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.0046, 0.0046, 0.0076, 18), goldMat);
+  pivotScrew.rotation.x = Math.PI * 0.5;
+  const pivotCap = new THREE.Mesh(new THREE.TorusGeometry(0.0032, 0.0007, 8, 20), steelMat);
+  pivotCap.position.z = 0.0040;
+
+  scissorsState.root.add(scissorsState.bladeTop, scissorsState.bladeBot, pivotScrew, pivotCap);
+  scissorsState.root.scale.setScalar(1.38);
+  scissorsState.root.visible = false;
+  scene.add(scissorsState.root);
+}
+buildScissors3D();
+
+const _scQuatRoll = new THREE.Quaternion();
+const _scZAxis = new THREE.Vector3(0, 0, 1);
+const _scCamDir = new THREE.Vector3();
+const _scNotchOff = new THREE.Vector3();
+
+function updateScissorsPose(dt, nowMs) {
+  const active = state.mode === 'cut' && (scissorsState.visible || Boolean(activeCutStroke)) && (Boolean(activeCutStroke) || nowMs - scissorsState.lastActiveTime < 2200);
+  const targetScale = active ? 1.38 : 0.001;
+  scissorsState.scaleCur += (targetScale - scissorsState.scaleCur) * (1.0 - Math.exp(-dt * 18.0));
+  scissorsState.root.visible = scissorsState.scaleCur > 0.05;
+  if (!scissorsState.root.visible) return;
+
+  const smooth = 1.0 - Math.exp(-dt * 24.0);
+  scissorsState.curPos.lerp(scissorsState.targetPos, smooth);
+
+  // Shortest-angle wrap for smooth blade roll rotation along cut direction
+  let dRoll = scissorsState.targetRoll - scissorsState.rollAngle;
+  while (dRoll > Math.PI) dRoll -= Math.PI * 2;
+  while (dRoll < -Math.PI) dRoll += Math.PI * 2;
+  scissorsState.rollAngle += dRoll * Math.min(1, dt * 16.0);
+
+  if (activeCutStroke) {
+    scissorsState.targetOpen = 0.035 + 0.24 * (0.5 + 0.5 * Math.sin(scissorsState.snipPhase));
+  } else {
+    // Gently poised open blades on hover
+    scissorsState.targetOpen = 0.26 + Math.sin(nowMs * 0.004) * 0.025;
+  }
+  scissorsState.openAngle += (scissorsState.targetOpen - scissorsState.openAngle) * Math.min(1, dt * 22.0);
+  scissorsState.bladeTop.rotation.z = scissorsState.openAngle;
+  scissorsState.bladeBot.rotation.z = -scissorsState.openAngle;
+
+  // Orient parallel to viewport plane, slightly tilted toward the cloth so the blade tips look tactile & 3D
+  scissorsState.root.quaternion.copy(camera.quaternion);
+  _scQuatRoll.setFromAxisAngle(_scZAxis, scissorsState.rollAngle);
+  scissorsState.root.quaternion.multiply(_scQuatRoll);
+  scissorsState.root.scale.setScalar(scissorsState.scaleCur);
+
+  // Place the cutting V-notch (+0.044m along local +X) right on the cursor cutting spot, lifted slightly toward camera
+  _scNotchOff.set(0.044 * scissorsState.scaleCur, 0, 0).applyQuaternion(scissorsState.root.quaternion);
+  _scCamDir.copy(camera.position).sub(scissorsState.curPos).normalize();
+  scissorsState.root.position.copy(scissorsState.curPos).sub(_scNotchOff).addScaledVector(_scCamDir, 0.024);
+}
+
 function buildBowMesh(scale = 0.82) {
   const g = new THREE.Group();
   const mat = new THREE.MeshPhysicalMaterial({ color: 0x15161b, roughness: 0.28, metalness: 0.14, clearcoat: 0.25, clearcoatRoughness: 0.35 });
@@ -1351,6 +1486,12 @@ function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = 
       for (const fid of severedIds) untieRingById(fid);
       updateStats();
     }
+    // Animate 3D tailor scissors gliding & snipping along the live stroke direction!
+    scissorsState.visible = true;
+    scissorsState.lastActiveTime = performance.now();
+    scissorsState.targetPos.copy(activeCutStroke.prevWorld);
+    scissorsState.targetRoll = Math.atan2(-dy, dx);
+    scissorsState.snipPhase += distPx * 0.24;
     handState.visible = false;
     return;
   }
@@ -1417,11 +1558,20 @@ function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = 
   } else if (state.mode === 'cut') {
     squishHaloTargetOp = 0.0;
     handState.visible = false;
+    scissorsState.visible = true;
+    scissorsState.lastActiveTime = performance.now();
+    scissorsState.targetRoll = 2.48;
     const ch = getClothHit();
-    if (ch && clientX !== null) {
-      tooltip.textContent = t('tipCut');
-      tooltip.style.left = `${clientX}px`; tooltip.style.top = `${clientY}px`; tooltip.classList.add('show');
+    if (ch) {
+      scissorsState.targetPos.copy(ch.point);
+      if (clientX !== null) {
+        tooltip.textContent = t('tipCut');
+        tooltip.style.left = `${clientX}px`; tooltip.style.top = `${clientY}px`; tooltip.classList.add('show');
+      }
     } else {
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hoverPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), new THREE.Vector3(0, 0.96, 0.16));
+      if (raycaster.ray.intersectPlane(hoverPlane, tmpVec)) scissorsState.targetPos.copy(tmpVec);
       tooltip.classList.remove('show');
     }
   } else if (state.mode === 'drag') {
@@ -1523,6 +1673,10 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
       };
       tooltip.classList.remove('show');
       handState.visible = false;
+      scissorsState.visible = true;
+      scissorsState.lastActiveTime = performance.now();
+      scissorsState.targetPos.copy(activeCutStroke.prevWorld);
+      scissorsState.snipPhase = 0.0;
       return true;
     }
     return false;
@@ -1611,7 +1765,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   handleDownNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, e.clientX, e.clientY);
 });
 window.addEventListener('pointerup', (e) => handleUp(e.clientX, e.clientY, false));
-renderer.domElement.addEventListener('pointerleave', () => { if (!state.webcamActive) handState.visible = false; tooltip.classList.remove('show'); });
+renderer.domElement.addEventListener('pointerleave', () => { if (!state.webcamActive) handState.visible = false; scissorsState.visible = false; tooltip.classList.remove('show'); });
 
 const dropOverlay = document.getElementById('dropOverlay');
 window.addEventListener('dragover', (e) => { e.preventDefault(); dropOverlay.classList.add('show'); });
@@ -1721,15 +1875,36 @@ function syncUIButtons() {
   document.querySelectorAll('#garmentButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.garment === state.garmentId));
   document.querySelectorAll('#fabricButtons .chip').forEach((c) => c.classList.toggle('active', c.dataset.fabric === state.fabricId));
   document.querySelectorAll('#modeButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
+  document.querySelectorAll('#toolDock .dock-btn').forEach((b) => {
+    const dm = b.dataset.dockMode;
+    const isAct = dm === state.mode || (dm === 'untie' && (state.mode === 'drag' || state.mode === 'pin' || state.mode === 'wind'));
+    b.classList.toggle('active', isAct);
+  });
+  document.getElementById('dockCutActions').classList.toggle('hidden', state.mode !== 'cut');
   document.getElementById('pinTools').classList.toggle('hidden', state.mode !== 'pin');
   document.getElementById('squishTools').classList.toggle('hidden', state.mode !== 'squish');
   document.getElementById('cutTools').classList.toggle('hidden', state.mode !== 'cut');
   renderer.domElement.classList.toggle('cursor-scissors', state.mode === 'cut');
   if (state.mode !== 'squish') squishHaloTargetOp = 0.0;
-  if (state.mode === 'cut') renderer.domElement.style.cursor = '';
+  if (state.mode !== 'cut') scissorsState.visible = false;
+  if (state.mode === 'cut') {
+    renderer.domElement.style.cursor = '';
+    scissorsState.visible = true;
+    scissorsState.lastActiveTime = performance.now();
+  }
 }
 
 document.querySelectorAll('#modeButtons .btn').forEach((b) => b.addEventListener('click', () => { audio.unlock(); state.mode = b.dataset.mode; audio.playClick(1.06); syncUIButtons(); }));
+document.querySelectorAll('#toolDock .dock-btn').forEach((b) => {
+  b.addEventListener('click', () => {
+    audio.unlock();
+    state.mode = b.dataset.dockMode;
+    audio.playClick(state.mode === 'cut' ? 1.18 : (state.mode === 'squish' ? 0.96 : 1.05));
+    syncUIButtons();
+  });
+});
+document.getElementById('dockUndoCut').addEventListener('click', () => undoLastCutStroke());
+document.getElementById('dockHealCuts').addEventListener('click', () => { audio.unlock(); resetAll(); showToast(t('toastCutHealed'), 1800); });
 document.querySelectorAll('#cameraButtons .btn').forEach((b) => b.addEventListener('click', () => { audio.unlock(); audio.playCamera(); goToCamera(b.dataset.cam); }));
 function undoLastCutStroke() {
   if (!activeGarment) return;
@@ -2163,6 +2338,7 @@ function animate(now) {
   }
 
   updateHandPose(rawDt, now);
+  updateScissorsPose(rawDt, now);
   stepGluteJiggle(rawDt);
   stepAndDrawFxOverlay(rawDt);
   vrmCtrl.update(rawDt);
