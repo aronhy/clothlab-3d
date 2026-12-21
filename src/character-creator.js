@@ -241,6 +241,34 @@ uniform float uLegs;
 uniform float uHideBlankHead;
 uniform vec3 uGluteJiggleL;
 uniform vec3 uGluteJiggleR;
+uniform vec3 uSquishCenter0;
+uniform vec3 uSquishDisp0;
+uniform vec3 uSquishNorm0;
+uniform vec2 uSquishRP0;
+uniform vec3 uSquishCenter1;
+uniform vec3 uSquishDisp1;
+uniform vec3 uSquishNorm1;
+uniform vec2 uSquishRP1;
+
+vec3 clApplySquish(vec3 p, vec3 center, vec3 disp, vec3 nrm, vec2 rp) {
+  float rad = rp.x;
+  if (rad < 0.001) return p;
+  vec3 d = p - center;
+  float dist2 = dot(d, d);
+  float r2 = rad * rad;
+  if (dist2 > r2 * 7.0) return p;
+  float w = exp(-dist2 / r2);
+  vec3 outP = p + disp * w;
+  float pinch = rp.y;
+  if (abs(pinch) > 0.0005) {
+    float dn = dot(d, nrm);
+    vec3 tangent = d - nrm * dn;
+    float ringW = w * (1.0 - 0.62 * w);
+    outP -= tangent * (pinch * 0.44 * w);
+    outP += nrm * (pinch * 0.015 * w - pinch * 0.014 * ringW);
+  }
+  return outP;
+}
 
 vec3 clDeformPos(vec3 pos) {
   float x = pos.x;
@@ -301,7 +329,10 @@ vec3 clDeformPos(vec3 pos) {
     nz += uGluteJiggleL.z * wL + uGluteJiggleR.z * wR;
   }
 
-  return vec3(nx * uHeight, ny * uHeight, nz * uHeight);
+  vec3 worldP = vec3(nx * uHeight, ny * uHeight, nz * uHeight);
+  worldP = clApplySquish(worldP, uSquishCenter0, uSquishDisp0, uSquishNorm0, uSquishRP0);
+  worldP = clApplySquish(worldP, uSquishCenter1, uSquishDisp1, uSquishNorm1, uSquishRP1);
+  return worldP;
 }
 `;
 
@@ -316,6 +347,14 @@ export function createBodyUniforms(avatar) {
     uHideBlankHead: { value: avatar.headMode === 'vrm_head' ? 2.0 : (avatar.headMode === 'sculpt' ? 1.0 : 0.0) },
     uGluteJiggleL:  { value: new THREE.Vector3() },
     uGluteJiggleR:  { value: new THREE.Vector3() },
+    uSquishCenter0: { value: new THREE.Vector3() },
+    uSquishDisp0:   { value: new THREE.Vector3() },
+    uSquishNorm0:   { value: new THREE.Vector3(0, 0, 1) },
+    uSquishRP0:     { value: new THREE.Vector2(0, 0) },
+    uSquishCenter1: { value: new THREE.Vector3() },
+    uSquishDisp1:   { value: new THREE.Vector3() },
+    uSquishNorm1:   { value: new THREE.Vector3(0, 0, 1) },
+    uSquishRP1:     { value: new THREE.Vector2(0, 0) },
   };
 }
 

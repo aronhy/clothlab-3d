@@ -217,7 +217,12 @@ export class ClothPiece {
 
     const indexAttr = this.geometry.getIndex();
     this.indices = indexAttr ? new Uint32Array(indexAttr.array) : null;
+    this.restIndices = indexAttr ? new Uint32Array(indexAttr.array) : null;
     this.triCount = this.indices ? this.indices.length / 3 : this.count / 3;
+    this.triAlive = new Uint8Array(this.triCount);
+    this.vertTriCount = new Uint16Array(this.count);
+    this.edgeTriCounts = new Map();
+    this.cutCount = 0;
 
     const sPairs = opts.structuralPairs || [];
     this.distCount = sPairs.length;
@@ -226,6 +231,7 @@ export class ClothPiece {
     this.distRest = new Float32Array(this.distCount);
     this.distComp = new Float32Array(this.distCount);
     this.distLambda = new Float32Array(this.distCount);
+    this.distActive = new Uint8Array(this.distCount);
     for (let i = 0; i < this.distCount; i++) {
       const [a, b, rest, comp = 1.0] = sPairs[i];
       this.distA[i] = a; this.distB[i] = b; this.distRest[i] = rest; this.distComp[i] = comp;
@@ -237,10 +243,12 @@ export class ClothPiece {
     this.bendB = new Int32Array(this.bendCount);
     this.bendRest = new Float32Array(this.bendCount);
     this.bendLambda = new Float32Array(this.bendCount);
+    this.bendActive = new Uint8Array(this.bendCount);
     for (let i = 0; i < this.bendCount; i++) {
       const [a, b, rest] = bPairs[i];
       this.bendA[i] = a; this.bendB[i] = b; this.bendRest[i] = rest;
     }
+    this._rebuildCutTopology(false);
 
     this.fasteners = (opts.fasteners || []).map((f) => ({
       ...f,
@@ -268,6 +276,262 @@ export class ClothPiece {
     this.geometry.computeVertexNormals();
   }
 
+  _edgeKey(a, b) {
+    return a < b ? a * 100000 + b : b * 100000 + a;
+  }
+
+  _rebuildCutTopology(syncIndexAttr = true) {
+    this.triAlive.fill(1);
+    this.distActive.fill(1);
+    this.bendActive.fill(1);
+    this.vertTriCount.fill(0);
+    this.edgeTriCounts.clear();
+    this.cutCount = 0;
+    if (this.restIndices && this.indices) {
+      this.indices.set(this.restIndices);
+      if (syncIndexAttr) {
+        const indexAttr = this.geometry.getIndex();
+        if (indexAttr) {
+          indexAttr.array.set(this.restIndices);
+          indexAttr.needsUpdate = true;
+        }
+      }
+      const idx = this.indices;
+      for (let t = 0; t < this.triCount; t++) {
+        const t3 = t * 3;
+        const a = idx[t3], b = idx[t3 + 1], c = idx[t3 + 2];
+        this.vertTriCount[a]++;
+        this.vertTriCount[b]++;
+        this.vertTriCount[c]++;
+        const k1 = this._edgeKey(a, b), k2 = this._edgeKey(b, c), k3 = this._edgeKey(c, a);
+        this.edgeTriCounts.set(k1, (this.edgeTriCounts.get(k1) || 0) + 1);
+        this.edgeTriCounts.set(k2, (this.edgeTriCounts.get(k2) || 0) + 1);
+        this.edgeTriCounts.set(k3, (this.edgeTriCounts.get(k3) || 0) + 1);
+      }
+    }
+  }
+
+  cutSegment(p0World, p1World, sx0, sy0, sx1, sy1, camera, viewW, viewH) {
+    if (!this.indices) return { cutTris: 0, severedFasteners: [] };
+    const indexAttr = this.geometry.getIndex();
+    if (!indexAttr) return { cutTris: 0, severedFasteners: [] };
+    const idxArr = indexAttr.array;
+    const pos = this.pos;
+
+    const p0x = p0World.x, p0y = p0World.y, p0z = p0World.z;
+    const p1x = p1World.x, p1y = p1World.y, p1z = p1World.z;
+    const segX = p1x - p0x, segY = p1y - p0y, segZ = p1z - p0z;
+    const segLenSq = segX * segX + segY * segY + segZ * segZ;
+
+    const distToSeg3D = (px, py, pz) => {
+      let t = 0;
+      if (segLenSq > 1e-9) {
+        t = ((px - p0x) * segX + (py - p0y) * segY + (pz - p0z) * segZ) / segLenSq;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+      }
+      const dx = px - (p0x + segX * t), dy = py - (p0y + segY * t), dz = pz - (p0z + segZ * t);
+      return Math.hypot(dx, dy, dz);
+    };
+
+    const segDistSq2D = (px, py, ax, ay, bx, by) => {
+      const abx = bx - ax, aby = by - ay;
+      const l2 = abx * abx + aby * aby;
+      let t = 0;
+      if (l2 > 1e-6) {
+        t = ((px - ax) * abx + (py - ay) * aby) / l2;
+        if (t < 0) t = 0; else if (t > 1) t = 1;
+      }
+      const dx = px - (ax + abx * t), dy = py - (ay + aby * t);
+      return dx * dx + dy * dy;
+    };
+
+    const segsCross2D = (ax, ay, bx, by, cx, cy, dx, dy, pad = 2.5) => {
+      const rX = bx - ax, rY = by - ay;
+      const sX = dx - cx, sY = dy - cy;
+      const denom = rX * sY - rY * sX;
+      if (Math.abs(denom) > 1e-6) {
+        const qpx = cx - ax, qpy = cy - ay;
+        const t = (qpx * sY - qpy * sX) / denom;
+        const u = (qpx * rY - qpy * rX) / denom;
+        if (t >= -0.02 && t <= 1.02 && u >= -0.02 && u <= 1.02) return true;
+      }
+      const p2 = pad * pad;
+      return (
+        segDistSq2D(ax, ay, cx, cy, dx, dy) <= p2 ||
+        segDistSq2D(bx, by, cx, cy, dx, dy) <= p2 ||
+        segDistSq2D(cx, cy, ax, ay, bx, by) <= p2 ||
+        segDistSq2D(dx, dy, ax, ay, bx, by) <= p2
+      );
+    };
+
+    const projTmp = this._cutProjTmp || (this._cutProjTmp = new THREE.Vector3());
+    const projCache = new Map();
+    const projectVert = (vi) => {
+      let cached = projCache.get(vi);
+      if (cached) return cached;
+      const i3 = vi * 3;
+      projTmp.set(pos[i3], pos[i3 + 1], pos[i3 + 2]).project(camera);
+      cached = [(projTmp.x * 0.5 + 0.5) * viewW, (-projTmp.y * 0.5 + 0.5) * viewH];
+      projCache.set(vi, cached);
+      return cached;
+    };
+
+    let cutTris = 0;
+    const touched = new Set();
+    const cutDir2X = sx1 - sx0, cutDir2Y = sy1 - sy0;
+    const cutDir2Len = Math.hypot(cutDir2X, cutDir2Y) || 1;
+    const cutPerp2X = -cutDir2Y / cutDir2Len, cutPerp2Y = cutDir2X / cutDir2Len;
+
+    for (let t = 0; t < this.triCount; t++) {
+      if (!this.triAlive[t]) continue;
+      const t3 = t * 3;
+      const a = this.indices[t3], b = this.indices[t3 + 1], c = this.indices[t3 + 2];
+      const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+      const cx = (pos[a3] + pos[b3] + pos[c3]) / 3;
+      const cy = (pos[a3 + 1] + pos[b3 + 1] + pos[c3 + 1]) / 3;
+      const cz = (pos[a3 + 2] + pos[b3 + 2] + pos[c3 + 2]) / 3;
+      // Depth guard in 3D space so cutting the front panel never slices through the back panel
+      if (distToSeg3D(cx, cy, cz) > 0.056) continue;
+
+      const pa = projectVert(a), pb = projectVert(b), pc = projectVert(c);
+      const centSx = (pa[0] + pb[0] + pc[0]) / 3;
+      const centSy = (pa[1] + pb[1] + pc[1]) / 3;
+      const hit =
+        segDistSq2D(centSx, centSy, sx0, sy0, sx1, sy1) <= 9.5 * 9.5 ||
+        segsCross2D(pa[0], pa[1], pb[0], pb[1], sx0, sy0, sx1, sy1, 2.2) ||
+        segsCross2D(pb[0], pb[1], pc[0], pc[1], sx0, sy0, sx1, sy1, 2.2) ||
+        segsCross2D(pc[0], pc[1], pa[0], pa[1], sx0, sy0, sx1, sy1, 2.2);
+
+      if (hit) {
+        this.triAlive[t] = 0;
+        this.indices[t3] = 0; this.indices[t3 + 1] = 0; this.indices[t3 + 2] = 0;
+        idxArr[t3] = 0; idxArr[t3 + 1] = 0; idxArr[t3 + 2] = 0;
+        if (this.vertTriCount[a] > 0) this.vertTriCount[a]--;
+        if (this.vertTriCount[b] > 0) this.vertTriCount[b]--;
+        if (this.vertTriCount[c] > 0) this.vertTriCount[c]--;
+        const k1 = this._edgeKey(a, b), k2 = this._edgeKey(b, c), k3 = this._edgeKey(c, a);
+        this.edgeTriCounts.set(k1, Math.max(0, (this.edgeTriCounts.get(k1) || 1) - 1));
+        this.edgeTriCounts.set(k2, Math.max(0, (this.edgeTriCounts.get(k2) || 1) - 1));
+        this.edgeTriCounts.set(k3, Math.max(0, (this.edgeTriCounts.get(k3) || 1) - 1));
+        touched.add(a); touched.add(b); touched.add(c);
+        cutTris++;
+        this.cutCount++;
+      }
+    }
+
+    const severedFasteners = [];
+    if (cutTris > 0) {
+      indexAttr.needsUpdate = true;
+
+      // Sever structural constraints ONLY while preserving 100% of edges belonging to living triangles
+      // (guarantees zero stretched/spiky triangles can ever detach and drop to the floor!)
+      const dA = this.distA, dB = this.distB, dAct = this.distActive;
+      for (let i = 0; i < this.distCount; i++) {
+        if (!dAct[i]) continue;
+        const a = dA[i], b = dB[i];
+        if (this.vertTriCount[a] === 0 || this.vertTriCount[b] === 0) { dAct[i] = 0; continue; }
+        const ec = this.edgeTriCounts.get(this._edgeKey(a, b));
+        if (ec !== undefined) {
+          // Real triangle edge: sever IF AND ONLY IF zero living triangles still use this edge
+          if (ec <= 0) dAct[i] = 0;
+          continue;
+        }
+        // Non-triangle quad cross-diagonal: safe to sever whenever it bridges or touches the freshly cut strip
+        if (touched.has(a) && touched.has(b)) {
+          dAct[i] = 0;
+          continue;
+        }
+        const a3 = a * 3, b3 = b * 3;
+        const mx = (pos[a3] + pos[b3]) * 0.5, my = (pos[a3 + 1] + pos[b3 + 1]) * 0.5, mz = (pos[a3 + 2] + pos[b3 + 2]) * 0.5;
+        if (distToSeg3D(mx, my, mz) <= 0.072) {
+          const pa = projectVert(a), pb = projectVert(b);
+          if (segsCross2D(pa[0], pa[1], pb[0], pb[1], sx0, sy0, sx1, sy1, 5.5)) {
+            dAct[i] = 0;
+          }
+        }
+      }
+
+      // Sever bend constraints spanning across or touching both sides of the freshly sliced slit
+      const bA = this.bendA, bB = this.bendB, bAct = this.bendActive;
+      for (let i = 0; i < this.bendCount; i++) {
+        if (!bAct[i]) continue;
+        const a = bA[i], b = bB[i];
+        if (this.vertTriCount[a] === 0 || this.vertTriCount[b] === 0) { bAct[i] = 0; continue; }
+        const a3 = a * 3, b3 = b * 3;
+        const mx = (pos[a3] + pos[b3]) * 0.5, my = (pos[a3 + 1] + pos[b3 + 1]) * 0.5, mz = (pos[a3 + 2] + pos[b3 + 2]) * 0.5;
+        if (distToSeg3D(mx, my, mz) <= 0.088) {
+          const pa = projectVert(a), pb = projectVert(b);
+          if (segsCross2D(pa[0], pa[1], pb[0], pb[1], sx0, sy0, sx1, sy1, 7.0)) {
+            bAct[i] = 0;
+          }
+        }
+      }
+
+      // Subtle parting impulse perpendicular to blade stroke so the freshly cut slit opens gracefully
+      const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+      const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const partDir = camRight.multiplyScalar(cutPerp2X).addScaledVector(camUp, -cutPerp2Y).normalize();
+      for (const v of touched) {
+        if (this.vertTriCount[v] === 0) continue;
+        const pv = projectVert(v);
+        const side = ((pv[0] - sx0) * cutPerp2X + (pv[1] - sy0) * cutPerp2Y) >= 0 ? 1 : -1;
+        const v3 = v * 3;
+        const push = 0.0016 * side;
+        this.prevPos[v3] -= partDir.x * push;
+        this.prevPos[v3 + 1] -= partDir.y * push - 0.0005;
+        this.prevPos[v3 + 2] -= partDir.z * push;
+      }
+
+      // Release fasteners whose pinned vertices were completely cut loose from living mesh
+      for (const f of this.fasteners) {
+        if (!f.active) continue;
+        if (f.members.length > 0 && f.members.every((m) => this.vertTriCount[m.idx] === 0)) {
+          severedFasteners.push(f.id);
+        }
+      }
+    }
+    return { cutTris, severedFasteners };
+  }
+
+  applySquishResponse(center, disp, vel, nrm, radius) {
+    if (radius < 0.001) return;
+    const pos = this.pos, prev = this.prevPos;
+    const maxR = radius * 1.65;
+    const maxR2 = maxR * maxR;
+    const r2 = radius * radius;
+    const cx = center.x, cy = center.y, cz = center.z;
+    const dxDisp = disp.x, dyDisp = disp.y, dzDisp = disp.z;
+    const vx = vel.x, vy = vel.y, vz = vel.z;
+    const dispMag = Math.hypot(dxDisp, dyDisp, dzDisp);
+    const velMag = Math.hypot(vx, vy, vz);
+    if (dispMag < 1e-4 && velMag < 1e-3) return;
+    const outwardDot = dxDisp * nrm.x + dyDisp * nrm.y + dzDisp * nrm.z;
+
+    for (let i = 0; i < this.count; i++) {
+      const i3 = i * 3;
+      const rx = pos[i3] - cx, ry = pos[i3 + 1] - cy, rz = pos[i3 + 2] - cz;
+      const d2 = rx * rx + ry * ry + rz * rz;
+      if (d2 > maxR2) continue;
+      const w = Math.exp(-d2 / r2);
+      // Sync cloth gently with live soft-body squish velocity & push outward whenever surface bulges out
+      const velK = 0.011 * w;
+      prev[i3] -= vx * velK;
+      prev[i3 + 1] -= vy * velK;
+      prev[i3 + 2] -= vz * velK;
+      if (outwardDot > 0.001) {
+        const push = outwardDot * 0.42 * w;
+        pos[i3] += nrm.x * push;
+        pos[i3 + 1] += nrm.y * push;
+        pos[i3 + 2] += nrm.z * push;
+      } else if (outwardDot < -0.001) {
+        const dimple = outwardDot * 0.14 * w;
+        pos[i3] += nrm.x * dimple;
+        pos[i3 + 1] += nrm.y * dimple;
+        pos[i3 + 2] += nrm.z * dimple;
+      }
+    }
+  }
+
   reset() {
     this.pos.set(this.restPos);
     this.prevPos.set(this.restPos);
@@ -275,6 +539,7 @@ export class ClothPiece {
     this.bendLambda.fill(0);
     this.grabPatch = null;
     for (const f of this.fasteners) { f.active = true; f.pullVec.set(0, 0, 0); }
+    this._rebuildCutTopology(true);
     this.syncGeometry();
   }
 
@@ -373,8 +638,9 @@ export class ClothPiece {
     const fxArr = this._windForces && this._windForces.length === count * 3 ? this._windForces : (this._windForces = new Float32Array(count * 3));
     fxArr.fill(0);
     if (this.indices && (windStrength > 0.02 || this.drag > 0.0)) {
-      const idx = this.indices, dragScale = this.drag * 12.0;
+      const idx = this.indices, alive = this.triAlive, dragScale = this.drag * 12.0;
       for (let t = 0; t < idx.length; t += 3) {
+        if (!alive[t / 3]) continue;
         const a = idx[t], b = idx[t + 1], c = idx[t + 2];
         const a3 = a * 3, b3 = b * 3, c3 = c * 3;
         const e1x = pos[b3] - pos[a3], e1y = pos[b3 + 1] - pos[a3 + 1], e1z = pos[b3 + 2] - pos[a3 + 2];
@@ -393,8 +659,8 @@ export class ClothPiece {
       }
     }
 
-    const dA = this.distA, dB = this.distB, dRest = this.distRest, dComp = this.distComp, dLam = this.distLambda;
-    const bA = this.bendA, bB = this.bendB, bRest = this.bendRest, bLam = this.bendLambda;
+    const dA = this.distA, dB = this.distB, dRest = this.distRest, dComp = this.distComp, dLam = this.distLambda, dAct = this.distActive;
+    const bA = this.bendA, bB = this.bendB, bRest = this.bendRest, bLam = this.bendLambda, bAct = this.bendActive;
     const fasteners = this.fasteners, thickness = this.thickness, friction = this.friction;
     const maxStepVel = 0.028;
 
@@ -424,6 +690,7 @@ export class ClothPiece {
 
       dLam.fill(0); bLam.fill(0);
       for (let i = 0; i < this.distCount; i++) {
+        if (!dAct[i]) continue;
         const a = dA[i], b = dB[i], wa = invMass[a], wb = invMass[b], wSum = wa + wb;
         if (wSum <= 0) continue;
         const a3 = a * 3, b3 = b * 3;
@@ -438,6 +705,7 @@ export class ClothPiece {
       }
 
       for (let i = 0; i < this.bendCount; i++) {
+        if (!bAct[i]) continue;
         const a = bA[i], b = bB[i], wa = invMass[a], wb = invMass[b], wSum = wa + wb;
         if (wSum <= 0) continue;
         const a3 = a * 3, b3 = b * 3;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=39" />
+  <link rel="stylesheet" href="./src/style.css?v=40" />
   <script type="importmap">
   {
     "imports": {
@@ -18,6 +18,7 @@
 </head>
 <body>
   <canvas id="viewport"></canvas>
+  <canvas id="fxOverlay"></canvas>
 
   <div class="drop-overlay" id="dropOverlay">
     <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ / .GLB / .GLTF 服装网格</div>
@@ -92,8 +93,19 @@
       <div class="btn-grid" id="modeButtons">
         <button class="btn active" data-mode="untie" data-i18n="modeUntie">解扣抓手</button>
         <button class="btn" data-mode="drag" data-i18n="modeDrag">自由拽布</button>
+        <button class="btn" data-mode="squish" data-i18n="modeSquish">捏捏软体</button>
+        <button class="btn" data-mode="cut" data-i18n="modeCut">剪刀裁布</button>
         <button class="btn" data-mode="pin" data-i18n="modePin">自选系带</button>
         <button class="btn" data-mode="wind" data-i18n="modeWind">阵风吹拂</button>
+      </div>
+      <div class="pin-tools hidden" id="squishTools">
+        <div class="tiny-note" data-i18n="squishNote">左键按住白模任意部位拖拉挤捏，松手触发 Q 弹回弹</div>
+      </div>
+      <div class="pin-tools hidden" id="cutTools">
+        <div class="tiny-note" data-i18n="cutNote">左键划过布面实时裁出开衩与破口 · 按 R 一键复原</div>
+        <div class="btn-grid" style="margin-top:6px;">
+          <button class="btn primary" id="btnHealCuts" style="grid-column: span 2;" data-i18n="btnHealCuts">修复全部剪口 (R)</button>
+        </div>
       </div>
       <div class="pin-tools hidden" id="pinTools">
         <div class="tiny-note" data-i18n="pinNote">左键点布面添加系带 · 点已有圆环删除</div>
@@ -353,7 +365,7 @@
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=39"></script>
+  <script type="module" src="./src/main.js?v=42"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

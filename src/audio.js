@@ -58,6 +58,8 @@ export class ClothAudio {
     this._lastHoverTime = 0;
     this._lastFloorSoftTime = 0;
     this._lastPullStep = 0;
+    this._lastSnipTime = 0;
+    this._lastSquishStretchTime = 0;
     this._smoothMotion = 0;
     this._smoothWind = 0;
   }
@@ -540,6 +542,134 @@ export class ClothAudio {
       crisp: prof.sheen > 0.6,
       delay: 0.015,
     });
+  }
+
+  playSquishDown(strength = 1.0) {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const amp = Math.min(1.0, Math.max(0.3, strength));
+    const jitter = 0.94 + Math.random() * 0.12;
+
+    // Soft cushioned silicone compression downward bend
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(195 * jitter, t);
+    osc.frequency.exponentialRampToValueAtTime(102 * jitter, t + 0.11);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.15 * amp, t + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.14);
+
+    // Gentle muted cushion air-puff
+    this._playNoiseBurst({
+      duration: 0.09,
+      startFreq: 520,
+      endFreq: 260,
+      q: 0.9,
+      gain: 0.09 * amp,
+      crisp: false,
+    });
+  }
+
+  playSquishStretch(intensity = 0.5) {
+    if (!this._ready()) return;
+    const now = performance.now();
+    if (now - this._lastSquishStretchTime < 140) return;
+    this._lastSquishStretchTime = now;
+
+    const k = Math.min(1.0, Math.max(0.15, intensity));
+    this._playNoiseBurst({
+      duration: 0.085,
+      startFreq: 380 + k * 280,
+      endFreq: 540 + k * 360,
+      q: 1.3,
+      gain: 0.052 * k,
+      crisp: false,
+    });
+  }
+
+  playSquishRelease(strength = 1.0) {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    const amp = Math.min(1.0, Math.max(0.3, strength));
+    const jitter = 0.94 + Math.random() * 0.12;
+
+    // Elastic Q-bounce harmonic wobble (soft rising pop -> damped settle)
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(108 * jitter, t);
+    osc.frequency.exponentialRampToValueAtTime(215 * jitter, t + 0.055);
+    osc.frequency.exponentialRampToValueAtTime(132 * jitter, t + 0.15);
+    osc.frequency.exponentialRampToValueAtTime(164 * jitter, t + 0.22);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.16 * amp, t + 0.016);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.26);
+
+    const prof = this._getProfile();
+    this._playNoiseBurst({
+      duration: 0.11,
+      startFreq: prof.freq * 0.72,
+      endFreq: prof.freq * 1.12,
+      q: 1.2,
+      gain: 0.075 * amp * prof.gain,
+      crisp: prof.sheen > 0.6,
+      delay: 0.01,
+    });
+  }
+
+  playSnip(intensity = 0.8) {
+    if (!this._ready()) return;
+    const now = performance.now();
+    if (now - this._lastSnipTime < 76) return;
+    this._lastSnipTime = now;
+
+    const t = this.ctx.currentTime;
+    const amp = Math.min(1.0, Math.max(0.35, intensity));
+    const jitter = 0.92 + Math.random() * 0.16;
+    const prof = this._getProfile();
+
+    // 1. Crisp metallic tailor's shear blades sliding together
+    this._playNoiseBurst({
+      duration: 0.044,
+      startFreq: 3500 * jitter,
+      endFreq: 6200 * jitter,
+      q: 3.4,
+      gain: 0.12 * amp,
+      crisp: true,
+    });
+
+    // 2. Woven fabric shearing rip burst tuned to active textile
+    this._playNoiseBurst({
+      duration: 0.068,
+      startFreq: Math.max(1200, prof.freq * 0.88 * jitter),
+      endFreq: Math.max(2100, prof.freq * 1.55 * jitter),
+      q: 1.45,
+      gain: 0.19 * amp * prof.gain,
+      crisp: true,
+      delay: 0.008,
+    });
+
+    // 3. Subtle steel blade "tick" resonance
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(2850 * jitter, t);
+    osc.frequency.exponentialRampToValueAtTime(1640 * jitter, t + 0.022);
+    g.gain.setValueAtTime(0.036 * amp, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.026);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + 0.03);
   }
 
   updatePhysics({ hitCount = 0, avgSlideSpeed = 0, clothSpeed = 0, windMag = 0 }) {

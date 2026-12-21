@@ -17,6 +17,10 @@ html, body {
 }
 
 #viewport { position: fixed; inset: 0; width: 100vw; height: 100vh; cursor: default; }
+#fxOverlay { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 12; }
+#viewport.cursor-scissors {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='%23ffe69a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3' fill='%23161c22'/%3E%3Ccircle cx='6' cy='18' r='3' fill='%23161c22'/%3E%3Cline x1='20' y1='4' x2='8.12' y2='15.88'/%3E%3Cline x1='14.47' y1='14.48' x2='20' y2='20'/%3E%3Cline x1='8.12' y1='8.12' x2='12' y2='12'/%3E%3C/svg%3E") 12 12, crosshair;
+}
 .hidden { display: none !important; }
 
 .panel-stats {
