@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=43';
+import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=46';
 import { createFabricLibrary } from './textures.js?v=37';
-import { GARMENT_PRESETS } from './garments.js?v=43';
-import { importCustomGarmentFile } from './cloth-importer.js?v=43';
+import { GARMENT_PRESETS } from './garments.js?v=46';
+import { importCustomGarmentFile } from './cloth-importer.js?v=46';
 import { WebcamHandTracker } from './hand-tracker.js';
-import { ClothAudio } from './audio.js?v=43';
-import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=45';
+import { ClothAudio } from './audio.js?v=46';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=46';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -43,6 +43,26 @@ const FABRIC_FLECK_COLORS = {
 };
 const cutTrail = [];
 const cutFlecks = [];
+const mistPuffs = [];
+
+function spawnMistBurst() {
+  const cx = window.innerWidth * 0.5;
+  const cy = window.innerHeight * 0.46;
+  for (let i = 0; i < 42; i++) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = Math.random() * 140;
+    const spd = 25 + Math.random() * 95;
+    mistPuffs.push({
+      x: cx + Math.cos(ang) * dist * 0.65,
+      y: cy + Math.sin(ang) * dist * 0.95,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd * 0.6 - 12,
+      r: 10 + Math.random() * 26,
+      life: 0,
+      maxLife: 0.65 + Math.random() * 0.55,
+    });
+  }
+}
 
 function spawnCutFlecks(x, y, count = 3) {
   const col = FABRIC_FLECK_COLORS[state.fabricId] || '#e8edf2';
@@ -66,7 +86,7 @@ function spawnCutFlecks(x, y, count = 3) {
 }
 
 function stepAndDrawFxOverlay(dt) {
-  if (!cutTrail.length && !cutFlecks.length) {
+  if (!cutTrail.length && !cutFlecks.length && !mistPuffs.length) {
     if (fxHasContent) {
       fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       fxHasContent = false;
@@ -75,6 +95,27 @@ function stepAndDrawFxOverlay(dt) {
   }
   fxHasContent = true;
   fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+  // Fine water mist spray burst particles
+  for (let i = mistPuffs.length - 1; i >= 0; i--) {
+    const m = mistPuffs[i];
+    m.life += dt;
+    if (m.life >= m.maxLife) { mistPuffs.splice(i, 1); continue; }
+    const p = m.life / m.maxLife;
+    m.vx *= 0.93;
+    m.vy = m.vy * 0.93 + 18 * dt;
+    m.x += m.vx * dt;
+    m.y += m.vy * dt;
+    const r = m.r * (0.7 + p * 1.15);
+    const alpha = Math.sin(p * Math.PI) * 0.24;
+    const g = fxCtx.createRadialGradient(m.x, m.y, 0, m.x, m.y, r);
+    g.addColorStop(0, `rgba(218, 245, 255, ${alpha})`);
+    g.addColorStop(1, 'rgba(218, 245, 255, 0)');
+    fxCtx.fillStyle = g;
+    fxCtx.beginPath();
+    fxCtx.arc(m.x, m.y, r, 0, Math.PI * 2);
+    fxCtx.fill();
+  }
 
   // Crisp razor-thin metallic tailor's glint trail
   fxCtx.lineCap = 'round';
@@ -160,7 +201,8 @@ controls.maxPolarAngle = Math.PI * 0.495;
 controls.update();
 
 // Sculptural gallery studio lighting (crisp directional relief on clavicles, joints & limbs while keeping luminous porcelain!)
-scene.add(new THREE.HemisphereLight(0xf7fbff, 0x6c7b88, 0.98));
+const hemiLight = new THREE.HemisphereLight(0xf7fbff, 0x6c7b88, 0.98);
+scene.add(hemiLight);
 
 const keyLight = new THREE.DirectionalLight(0xffffff, 1.48);
 keyLight.position.set(1.55, 3.45, 2.75);
@@ -180,6 +222,144 @@ scene.add(fillLight);
 const rimLight = new THREE.DirectionalLight(0xf5faff, 0.96);
 rimLight.position.set(-0.6, 2.5, -2.5);
 scene.add(rimLight);
+
+const STUDIO_LIGHT_PRESETS = {
+  gallery: {
+    labelKey: 'lightGallery',
+    cTop: '#3e4c56', cMid: '#77858f', cBot: '#84919a', floor: 0x87949e, exposure: 1.12,
+    hemiSky: 0xf7fbff, hemiGnd: 0x6c7b88, hemiInt: 0.98,
+    keyCol: 0xffffff, keyInt: 1.48, keyPos: [1.55, 3.45, 2.75],
+    fillCol: 0xe4eff9, fillInt: 0.78, fillPos: [-2.5, 1.9, 1.7],
+    rimCol: 0xf5faff, rimInt: 0.96, rimPos: [-0.6, 2.5, -2.5],
+  },
+  sunset: {
+    labelKey: 'lightSunset',
+    cTop: '#31253a', cMid: '#8a5d5b', cBot: '#9c7868', floor: 0x8d6e62, exposure: 1.10,
+    hemiSky: 0xffebd6, hemiGnd: 0x5c4146, hemiInt: 0.86,
+    keyCol: 0xffc688, keyInt: 1.62, keyPos: [2.4, 2.45, 2.1],
+    fillCol: 0xd0a8d8, fillInt: 0.62, fillPos: [-2.4, 1.8, 1.9],
+    rimCol: 0xff9d5c, rimInt: 1.48, rimPos: [-0.9, 2.35, -2.6],
+  },
+  neon: {
+    labelKey: 'lightNeon',
+    cTop: '#12182b', cMid: '#242246', cBot: '#1d273c', floor: 0x2a334a, exposure: 1.16,
+    hemiSky: 0x76b8ff, hemiGnd: 0x381948, hemiInt: 0.72,
+    keyCol: 0x6ef2ff, keyInt: 1.45, keyPos: [2.2, 2.8, 2.2],
+    fillCol: 0xff5ec4, fillInt: 1.18, fillPos: [-2.4, 1.9, 1.4],
+    rimCol: 0x9f7aff, rimInt: 1.55, rimPos: [0.0, 2.4, -2.7],
+  },
+  spotlight: {
+    labelKey: 'lightSpot',
+    cTop: '#10141a', cMid: '#202630', cBot: '#29303b', floor: 0x333b46, exposure: 1.08,
+    hemiSky: 0xc2d0de, hemiGnd: 0x161a20, hemiInt: 0.42,
+    keyCol: 0xfffaf2, keyInt: 2.08, keyPos: [0.65, 4.1, 1.95],
+    fillCol: 0x8299b5, fillInt: 0.36, fillPos: [-2.4, 1.5, 1.6],
+    rimCol: 0xdceeff, rimInt: 1.38, rimPos: [-0.5, 2.7, -2.4],
+  },
+};
+
+function applyStudioLightPreset(id, announce = false) {
+  const p = STUDIO_LIGHT_PRESETS[id] || STUDIO_LIGHT_PRESETS.gallery;
+  state.lightPreset = id;
+  bgMat.uniforms.cTop.value.set(p.cTop);
+  bgMat.uniforms.cMid.value.set(p.cMid);
+  bgMat.uniforms.cBot.value.set(p.cBot);
+  floorMesh.material.color.setHex(p.floor);
+  renderer.toneMappingExposure = p.exposure;
+  hemiLight.color.setHex(p.hemiSky);
+  hemiLight.groundColor.setHex(p.hemiGnd);
+  hemiLight.intensity = p.hemiInt;
+  keyLight.color.setHex(p.keyCol);
+  keyLight.intensity = p.keyInt;
+  keyLight.position.set(...p.keyPos);
+  fillLight.color.setHex(p.fillCol);
+  fillLight.intensity = p.fillInt;
+  fillLight.position.set(...p.fillPos);
+  rimLight.color.setHex(p.rimCol);
+  rimLight.intensity = p.rimInt;
+  rimLight.position.set(...p.rimPos);
+  document.querySelectorAll('#railLights .light-dot').forEach((d) => d.classList.toggle('active', d.dataset.light === id));
+  if (announce) showToast(t(p.labelKey), 1400);
+}
+
+// ---------- 3D Translucent Airflow Streamlines (Visual Breeze & Spiral Vortex) ----------
+const windStreamGroup = new THREE.Group();
+windStreamGroup.visible = false;
+scene.add(windStreamGroup);
+const windStreams = [];
+{
+  const segs = 13;
+  for (let i = 0; i < 22; i++) {
+    const positions = new Float32Array((segs + 1) * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.LineBasicMaterial({
+      color: i % 3 === 0 ? 0x8efae0 : 0xe4f3ff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    });
+    const line = new THREE.Line(geo, mat);
+    line.frustumCulled = false;
+    windStreamGroup.add(line);
+    windStreams.push({
+      line, geo, mat, segs,
+      phase: (i / 22) * Math.PI * 2 + Math.random() * 0.6,
+      radius: 0.24 + (i % 6) * 0.075,
+      baseY: 0.14 + (i / 22) * 1.38,
+      speed: 1.5 + (i % 5) * 0.34,
+      zLane: -0.35 + ((i * 7) % 11) * 0.07,
+    });
+  }
+}
+
+function updateWindStreamlines(dt, timeSec, wx, wy, wz, vortex) {
+  const windMag = Math.hypot(wx, wy, wz);
+  const active = vortex > 0.05 || windMag > 0.35;
+  windStreamGroup.visible = active;
+  if (!active) return;
+  const isVortex = vortex > 0.12;
+  const norm = Math.min(1.0, Math.max(vortex, windMag / 5.5));
+  for (let i = 0; i < windStreams.length; i++) {
+    const st = windStreams[i];
+    const arr = st.geo.getAttribute('position').array;
+    const tShift = timeSec * st.speed * (isVortex ? 1.55 : 1.0);
+    if (isVortex) {
+      const cycle = ((st.baseY + timeSec * 0.56 * st.speed * 0.45) % 1.56) + 0.08;
+      const headAng = st.phase + tShift * 2.15;
+      const alphaEnv = Math.sin(Math.min(1, Math.max(0, (cycle - 0.08) / 1.56)) * Math.PI);
+      st.mat.opacity = (0.14 + norm * 0.34) * alphaEnv;
+      for (let s = 0; s <= st.segs; s++) {
+        const u = s / st.segs;
+        const ang = headAng - u * 1.55;
+        const y = cycle - u * 0.24;
+        const r = st.radius * (0.86 + 0.28 * Math.sin(y * 2.4 + st.phase));
+        const s3 = s * 3;
+        arr[s3] = Math.cos(ang) * r;
+        arr[s3 + 1] = Math.max(0.03, y);
+        arr[s3 + 2] = Math.sin(ang) * r;
+      }
+    } else {
+      const span = 1.65;
+      const dirX = Math.abs(wx) > 0.15 ? Math.sign(wx) : 1;
+      const travel = ((st.phase * 0.35 + timeSec * (0.85 + norm * 1.1)) % 1.0);
+      const headX = (-0.82 + travel * span) * dirX;
+      const alphaEnv = Math.sin(travel * Math.PI);
+      st.mat.opacity = (0.12 + norm * 0.28) * alphaEnv;
+      for (let s = 0; s <= st.segs; s++) {
+        const u = s / st.segs;
+        const x = headX - dirX * u * (0.28 + norm * 0.22);
+        const waveY = Math.sin(x * 4.5 + timeSec * 4.2 + st.phase) * 0.032;
+        const waveZ = Math.cos(x * 3.8 + st.phase) * 0.04;
+        const s3 = s * 3;
+        arr[s3] = x;
+        arr[s3 + 1] = st.baseY + waveY;
+        arr[s3 + 2] = st.zLane + waveZ;
+      }
+    }
+    st.geo.getAttribute('position').needsUpdate = true;
+  }
+}
 
 // Procedural studio softbox PMREM envMap (traces subtle museum porcelain clearcoat highlights across every joint!)
 function createStudioSoftboxEnv(webglRenderer) {
@@ -276,11 +456,12 @@ function goToCamera(key) {
     endTgt.y = 0.94 * hRatio;
   }
   camLerp = { startPos: camera.position.clone(), endPos, startTgt: controls.target.clone(), endTgt, t: 0 };
-  document.querySelectorAll('#cameraButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === key));
+  document.querySelectorAll('#cameraButtons .btn, #railCamButtons .rail-cam-btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === key));
 }
 
 const state = {
   mode: 'untie', garmentId: 'lace_ensemble', fabricId: 'black_lace', squishFeel: 'natural',
+  windMode: 'off', turntable: false, slowMo: false, savedSpeed: 1.0, wetCloth: false, lightPreset: 'gallery',
   gravity: -9.8, stiffness: 0.35, wind: 0.0, speed: 1.0, jiggle: 1.0,
   showColliders: false, wireframe: false, audioEnabled: true, webcamActive: false,
 };
@@ -945,11 +1126,56 @@ function rebuildRings() {
   updateStats();
 }
 
+function applyWetStateToMaterial(mat, wet) {
+  if (!mat) return;
+  if (!mat.userData.drySpec) {
+    mat.userData.drySpec = {
+      colorHex: mat.color ? mat.color.getHex() : 0xffffff,
+      roughness: mat.roughness ?? 0.5,
+      clearcoat: mat.clearcoat ?? 0.0,
+      clearcoatRoughness: mat.clearcoatRoughness ?? 0.35,
+      sheen: mat.sheen ?? 0.15,
+      opacity: mat.opacity ?? 1.0,
+      transparent: Boolean(mat.transparent),
+    };
+  }
+  const d = mat.userData.drySpec;
+  if (wet) {
+    if (mat.color) mat.color.setHex(d.colorHex).multiplyScalar(0.82);
+    if (mat.roughness !== undefined) mat.roughness = Math.max(0.08, d.roughness * 0.52);
+    if (mat.clearcoat !== undefined) mat.clearcoat = Math.min(1.0, d.clearcoat + 0.56);
+    if (mat.clearcoatRoughness !== undefined) mat.clearcoatRoughness = 0.12;
+    if (mat.sheen !== undefined) mat.sheen = Math.min(1.0, d.sheen + 0.28);
+    if (d.transparent || d.opacity < 0.99 || mat.alphaMap) {
+      mat.transparent = true;
+      mat.opacity = Math.max(0.46, d.opacity * 0.85);
+    }
+  } else {
+    if (mat.color) mat.color.setHex(d.colorHex);
+    if (mat.roughness !== undefined) mat.roughness = d.roughness;
+    if (mat.clearcoat !== undefined) mat.clearcoat = d.clearcoat;
+    if (mat.clearcoatRoughness !== undefined) mat.clearcoatRoughness = d.clearcoatRoughness;
+    if (mat.sheen !== undefined) mat.sheen = d.sheen;
+    mat.opacity = d.opacity;
+    mat.transparent = d.transparent;
+  }
+  mat.needsUpdate = true;
+}
+
+function applyWetClothToGarment() {
+  if (!activeGarment) return;
+  for (const p of activeGarment.pieces) applyWetStateToMaterial(p.material, state.wetCloth);
+}
+
 function attachGarmentRuntime(garmentObj) {
   while (garmentGroup.children.length > 0) garmentGroup.remove(garmentGroup.children[0]);
   activeGarment = garmentObj;
   const fabricSpec = fabricLib[state.fabricId] || fabricLib.black_lace;
-  for (const p of activeGarment.pieces) { p.material.wireframe = state.wireframe; garmentGroup.add(p.mesh); }
+  for (const p of activeGarment.pieces) {
+    p.material.wireframe = state.wireframe;
+    applyWetStateToMaterial(p.material, state.wetCloth);
+    garmentGroup.add(p.mesh);
+  }
   for (const r of activeGarment.ribbons) { r.material.wireframe = state.wireframe; garmentGroup.add(r.mesh); }
   const warmParams = { substeps: 8, gravity: -6.0, airDrag: 0.24, stretchCompliance: 0.000018, bendCompliance: 0.0020 * fabricSpec.bendFactor, windX: 0, windY: 0, windZ: 0 };
   for (let i = 0; i < 8; i++) {
@@ -1784,6 +2010,11 @@ window.addEventListener('keydown', (e) => {
     undoLastCutStroke();
     return;
   }
+  if (e.code === 'Space' && (e.target === document.body || e.target === canvas)) {
+    e.preventDefault();
+    toggleSlowMo();
+    return;
+  }
   if (e.key === 'r' || e.key === 'R') resetAll();
   if (e.key === '1') goToCamera('full');
   if (e.key === '2') goToCamera('face');
@@ -1828,27 +2059,86 @@ async function toggleWebcam() {
 btnWebcam.addEventListener('click', toggleWebcam);
 document.getElementById('camClose').addEventListener('click', () => { if (state.webcamActive) toggleWebcam(); else camPip.classList.add('hidden'); });
 
+const FABRIC_PEARL_STYLES = {
+  black_lace:      'radial-gradient(circle at 32% 30%, #464c58 0%, #1a1d24 58%, #0a0c10 100%)',
+  crimson_lace:    'radial-gradient(circle at 32% 30%, #ff5a72 0%, #b81932 54%, #520815 100%)',
+  sheer_mesh:      'repeating-linear-gradient(45deg, rgba(220,230,242,0.22) 0 2px, rgba(20,24,32,0.85) 2px 5px)',
+  ivory_satin:     'radial-gradient(circle at 32% 28%, #ffffff 0%, #f4ede0 56%, #cfc4b0 100%)',
+  champagne_silk:  'radial-gradient(circle at 32% 28%, #fff6e5 0%, #e5c69d 56%, #a8835a 100%)',
+  burgundy_velvet: 'radial-gradient(circle at 32% 30%, #b53a54 0%, #6d152a 58%, #320612 100%)',
+  mist_organza:    'radial-gradient(circle at 32% 28%, #f2f7fc 0%, #c0cddb 58%, #798796 100%)',
+  indigo_denim:    'repeating-linear-gradient(-45deg, #4b6e9e 0 2px, #2b4368 2px 4px)',
+};
+
+function selectFabricById(id) {
+  const spec = fabricLib[id];
+  if (!spec) return;
+  audio.unlock();
+  state.fabricId = id;
+  if (activeGarment) {
+    for (const p of activeGarment.pieces) {
+      p.material = spec.makeMaterial();
+      p.material.wireframe = state.wireframe;
+      applyWetStateToMaterial(p.material, state.wetCloth);
+      p.mesh.material = p.material;
+    }
+  }
+  audio.playSwitchFabric(id);
+  syncUIButtons();
+}
+
 const garmentButtonsEl = document.getElementById('garmentButtons');
+const railGarmentsEl = document.getElementById('railGarments');
 for (const g of GARMENT_PRESETS) {
   const b = document.createElement('button'); b.className = 'btn'; b.dataset.garment = g.id; b.textContent = tGarment(g.id);
   b.addEventListener('click', () => { audio.unlock(); loadGarment(g.id, state.fabricId, true); });
   garmentButtonsEl.appendChild(b);
+
+  const rb = document.createElement('button'); rb.className = 'rail-garment-btn'; rb.dataset.garment = g.id; rb.textContent = tGarment(g.id); rb.title = tGarment(g.id);
+  rb.addEventListener('click', () => { audio.unlock(); loadGarment(g.id, state.fabricId, true); });
+  railGarmentsEl.appendChild(rb);
 }
 const fabricButtonsEl = document.getElementById('fabricButtons');
+const railFabricsEl = document.getElementById('railFabrics');
 for (const [id, spec] of Object.entries(fabricLib)) {
   const c = document.createElement('button'); c.className = 'chip'; c.dataset.fabric = id; c.textContent = tFabric(id, spec.label);
-  c.addEventListener('click', () => {
-    audio.unlock();
-    state.fabricId = id;
-    if (activeGarment) for (const p of activeGarment.pieces) { p.material = spec.makeMaterial(); p.material.wireframe = state.wireframe; p.mesh.material = p.material; }
-    audio.playSwitchFabric(id);
-    syncUIButtons();
-  });
+  c.addEventListener('click', () => selectFabricById(id));
   fabricButtonsEl.appendChild(c);
+
+  const pearl = document.createElement('button');
+  pearl.className = 'fabric-pearl';
+  pearl.dataset.fabric = id;
+  pearl.style.background = FABRIC_PEARL_STYLES[id] || '#8894a0';
+  pearl.title = tFabric(id, spec.label);
+  pearl.setAttribute('aria-label', tFabric(id, spec.label));
+  pearl.addEventListener('click', () => selectFabricById(id));
+  railFabricsEl.appendChild(pearl);
 }
 
 function refreshGarmentButtonLabels() {
-  document.querySelectorAll('#garmentButtons .btn').forEach((b) => { b.textContent = tGarment(b.dataset.garment); });
+  document.querySelectorAll('#garmentButtons .btn, #railGarments .rail-garment-btn').forEach((b) => {
+    const label = tGarment(b.dataset.garment);
+    b.textContent = label;
+    if (b.classList.contains('rail-garment-btn')) b.title = label;
+  });
+}
+
+function syncQuickFxUI() {
+  const windBtn = document.getElementById('btnFxWind');
+  const windLbl = document.getElementById('lblFxWind');
+  if (windBtn && windLbl) {
+    windBtn.classList.toggle('active', state.windMode === 'breeze');
+    windBtn.classList.toggle('hot', state.windMode === 'vortex');
+    windLbl.textContent = state.windMode === 'vortex' ? t('fxWindVortex') : (state.windMode === 'breeze' ? t('fxWindBreeze') : t('fxWindOff'));
+  }
+  document.getElementById('btnFxTurntable')?.classList.toggle('active', state.turntable);
+  document.getElementById('btnFxSlowMo')?.classList.toggle('hot', state.slowMo);
+  document.getElementById('btnFxWet')?.classList.toggle('active', state.wetCloth);
+  document.querySelectorAll('#railLights .light-dot').forEach((d) => {
+    const spec = STUDIO_LIGHT_PRESETS[d.dataset.light];
+    if (spec) d.title = t(spec.labelKey);
+    d.classList.toggle('active', d.dataset.light === state.lightPreset);
+  });
 }
 
 function applyLanguage(code, persist = false) {
@@ -1859,6 +2149,11 @@ function applyLanguage(code, persist = false) {
   document.querySelectorAll('#langButtons .lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
   refreshGarmentButtonLabels();
   document.querySelectorAll('#fabricButtons .chip').forEach((c) => { c.textContent = tFabric(c.dataset.fabric); });
+  document.querySelectorAll('#railFabrics .fabric-pearl').forEach((p) => {
+    const lbl = tFabric(p.dataset.fabric);
+    p.title = lbl;
+    p.setAttribute('aria-label', lbl);
+  });
   const collapsed = panel.classList.contains('collapsed');
   panelToggle.textContent = collapsed ? t('panelOpen') : t('panelClose');
   document.getElementById('dockHand').title = t('modeUntie');
@@ -1866,6 +2161,7 @@ function applyLanguage(code, persist = false) {
   document.getElementById('dockCut').title = t('modeCut');
   document.getElementById('dockUndoCut').title = t('btnUndoCut');
   document.getElementById('dockHealCuts').title = t('btnHealCuts');
+  syncQuickFxUI();
   syncAudioUI();
   btnWebcam.textContent = state.webcamActive ? t('webcamStop') : (webcamStarting ? t('webcamStarting') : t('webcamStart'));
   if (hoveredRing && tooltip.classList.contains('show')) {
@@ -1884,8 +2180,8 @@ window.addEventListener('languagechange', () => {
 });
 
 function syncUIButtons() {
-  document.querySelectorAll('#garmentButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.garment === state.garmentId));
-  document.querySelectorAll('#fabricButtons .chip').forEach((c) => c.classList.toggle('active', c.dataset.fabric === state.fabricId));
+  document.querySelectorAll('#garmentButtons .btn, #railGarments .rail-garment-btn').forEach((b) => b.classList.toggle('active', b.dataset.garment === state.garmentId));
+  document.querySelectorAll('#fabricButtons .chip, #railFabrics .fabric-pearl').forEach((c) => c.classList.toggle('active', c.dataset.fabric === state.fabricId));
   document.querySelectorAll('#modeButtons .btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
   document.querySelectorAll('#toolDock .dock-btn').forEach((b) => {
     const dm = b.dataset.dockMode;
@@ -1917,7 +2213,141 @@ document.querySelectorAll('#toolDock .dock-btn').forEach((b) => {
 });
 document.getElementById('dockUndoCut').addEventListener('click', () => undoLastCutStroke());
 document.getElementById('dockHealCuts').addEventListener('click', () => { audio.unlock(); resetAll(); showToast(t('toastCutHealed'), 1800); });
-document.querySelectorAll('#cameraButtons .btn').forEach((b) => b.addEventListener('click', () => { audio.unlock(); audio.playCamera(); goToCamera(b.dataset.cam); }));
+document.querySelectorAll('#cameraButtons .btn, #railCamButtons .rail-cam-btn').forEach((b) => b.addEventListener('click', () => { audio.unlock(); audio.playCamera(); goToCamera(b.dataset.cam); }));
+
+// ---------- Left Studio Quick Rail Actions ----------
+const studioRailEl = document.getElementById('studioRail');
+const railReopenBtn = document.getElementById('railReopen');
+document.getElementById('railCollapse').addEventListener('click', () => {
+  audio.unlock();
+  studioRailEl.classList.add('collapsed');
+  railReopenBtn.classList.remove('hidden');
+  audio.playClick(0.92);
+});
+railReopenBtn.addEventListener('click', () => {
+  audio.unlock();
+  studioRailEl.classList.remove('collapsed');
+  railReopenBtn.classList.add('hidden');
+  audio.playClick(1.08);
+});
+
+document.getElementById('btnFxWind').addEventListener('click', () => {
+  audio.unlock();
+  const order = ['off', 'breeze', 'vortex'];
+  state.windMode = order[(order.indexOf(state.windMode) + 1) % order.length];
+  const sldWind = document.getElementById('sldWind');
+  const valWind = document.getElementById('valWind');
+  if (state.windMode === 'breeze') {
+    state.wind = 2.4; sldWind.value = '2.4'; valWind.textContent = '2.4';
+    showToast(t('toastWindBreeze'), 1700);
+  } else if (state.windMode === 'vortex') {
+    state.wind = 3.8; sldWind.value = '3.8'; valWind.textContent = '3.8';
+    showToast(t('toastWindVortex'), 1900);
+  } else {
+    state.wind = 0.0; sldWind.value = '0'; valWind.textContent = '0.0';
+    showToast(t('toastWindOff'), 1400);
+  }
+  audio.playClick(state.windMode === 'vortex' ? 1.22 : (state.windMode === 'breeze' ? 1.06 : 0.90));
+  syncQuickFxUI();
+});
+
+document.getElementById('btnFxTurntable').addEventListener('click', () => {
+  audio.unlock();
+  state.turntable = !state.turntable;
+  controls.autoRotate = state.turntable;
+  controls.autoRotateSpeed = 2.6;
+  audio.playClick(state.turntable ? 1.12 : 0.92);
+  syncQuickFxUI();
+  showToast(state.turntable ? t('toastTurntableOn') : t('toastTurntableOff'), 1600);
+});
+
+function toggleSlowMo() {
+  audio.unlock();
+  state.slowMo = !state.slowMo;
+  const sldSpeed = document.getElementById('sldSpeed');
+  const valSpeed = document.getElementById('valSpeed');
+  if (state.slowMo) {
+    state.savedSpeed = Math.max(0.5, state.speed);
+    state.speed = 0.22;
+    sldSpeed.value = '0.2';
+    valSpeed.textContent = '0.2x';
+    showToast(t('toastSlowMoOn'), 1700);
+  } else {
+    state.speed = state.savedSpeed || 1.0;
+    sldSpeed.value = String(state.speed.toFixed(1));
+    valSpeed.textContent = `${state.speed.toFixed(1)}x`;
+    showToast(t('toastSlowMoOff'), 1500);
+  }
+  audio.playClick(state.slowMo ? 0.82 : 1.15);
+  syncQuickFxUI();
+}
+document.getElementById('btnFxSlowMo').addEventListener('click', toggleSlowMo);
+
+document.getElementById('btnFxWet').addEventListener('click', () => {
+  audio.unlock();
+  state.wetCloth = !state.wetCloth;
+  applyWetClothToGarment();
+  if (state.wetCloth) {
+    audio.playMistSpray();
+    spawnMistBurst();
+    showToast(t('toastWetOn'), 2100);
+  } else {
+    audio.playClick(0.95);
+    showToast(t('toastWetOff'), 1500);
+  }
+  syncQuickFxUI();
+});
+
+document.querySelectorAll('#railLights .light-dot').forEach((d) => {
+  d.addEventListener('click', () => {
+    audio.unlock();
+    audio.playClick(1.1);
+    applyStudioLightPreset(d.dataset.light, true);
+  });
+});
+
+document.getElementById('btnCleanSnap').addEventListener('click', () => {
+  audio.unlock();
+  audio.playShutter();
+  const flashEl = document.getElementById('shutterFlash');
+  if (flashEl) {
+    flashEl.classList.add('flash');
+    requestAnimationFrame(() => requestAnimationFrame(() => flashEl.classList.remove('flash')));
+  }
+  // Temporarily hide all 3D interactive helpers so exported PNG is a pure gallery studio shot
+  const prevRingVis = ringGroup.visible;
+  const prevHandVis = handState.pivot.visible;
+  const prevScissorVis = scissorsState.root.visible;
+  const prevHaloVis = squishHaloGroup.visible;
+  const prevDbgVis = colliderDebugGroup ? colliderDebugGroup.visible : false;
+  ringGroup.visible = false;
+  handState.pivot.visible = false;
+  scissorsState.root.visible = false;
+  squishHaloGroup.visible = false;
+  if (colliderDebugGroup) colliderDebugGroup.visible = false;
+
+  renderer.render(scene, camera);
+  let dataUrl = null;
+  try { dataUrl = renderer.domElement.toDataURL('image/png'); } catch {}
+
+  ringGroup.visible = prevRingVis;
+  handState.pivot.visible = prevHandVis;
+  scissorsState.root.visible = prevScissorVis;
+  squishHaloGroup.visible = prevHaloVis;
+  if (colliderDebugGroup) colliderDebugGroup.visible = prevDbgVis;
+  renderer.render(scene, camera);
+
+  if (dataUrl) {
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    a.download = `ClothLab3D_${state.garmentId}_${stamp}.png`;
+    a.href = dataUrl;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast(t('toastSnapSaved'), 2100);
+  }
+});
 function undoLastCutStroke() {
   if (!activeGarment) return;
   let restored = false;
@@ -1976,8 +2406,15 @@ const bindSlider = (id, labelId, fmt, setter, onFire = null) => {
 };
 bindSlider('sldGravity', 'valGravity', (v) => `${v.toFixed(1)} m/s²`, (v) => { state.gravity = v; });
 bindSlider('sldStiffness', 'valStiffness', (v) => v.toFixed(2), (v) => { state.stiffness = v; });
-bindSlider('sldWind', 'valWind', (v) => v.toFixed(1), (v) => { state.wind = v; });
-bindSlider('sldSpeed', 'valSpeed', (v) => `${v.toFixed(1)}x`, (v) => { state.speed = v; });
+bindSlider('sldWind', 'valWind', (v) => v.toFixed(1), (v) => { state.wind = v; }, (v) => {
+  if (v <= 0.05) state.windMode = 'off';
+  else if (state.windMode === 'off') state.windMode = 'breeze';
+  syncQuickFxUI();
+});
+bindSlider('sldSpeed', 'valSpeed', (v) => `${v.toFixed(1)}x`, (v) => { state.speed = v; }, (v) => {
+  state.slowMo = v <= 0.31;
+  syncQuickFxUI();
+});
 bindSlider('sldJiggle', 'valJiggle', (v) => v.toFixed(1), (v) => { state.jiggle = v; });
 bindSlider('sldImpScale', 'valImpScale', (v) => v.toFixed(2), () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
 bindSlider('sldImpY', 'valImpY', (v) => `${v.toFixed(2)}m`, () => {}, () => { if (lastCustomFile && state.garmentId === 'custom_imported') applyCustomImportFile(lastCustomFile, false); });
@@ -2279,6 +2716,8 @@ function animate(now) {
   controls.update();
 
   let wx = 0, wy = 0, wz = 0;
+  let vortexStrength = state.windMode === 'vortex' ? 1.0 : 0.0;
+  const swirlStrength = state.turntable ? -1.15 : 0.0;
   if (state.wind > 0.01) { wx = Math.sin(simTime * 1.4) * state.wind * 1.2 + state.wind * 0.8; wy = Math.cos(simTime * 2.1) * state.wind * 0.25; wz = Math.cos(simTime * 1.1) * state.wind * 0.7; }
   if (state.mode === 'wind' && pointerNDC.x >= -1 && pointerNDC.x <= 1) { wx += pointerNDC.x * 5.2; wz += 2.6; }
 
@@ -2287,8 +2726,19 @@ function animate(now) {
   simHits.count = 0; simHits.speed = 0; simHits.tornTris = 0; simHits.ripPoint = null;
   if (activeGarment && collider) {
     const fab = fabricLib[state.fabricId] || fabricLib.black_lace;
-    const bendComp = (0.016 * Math.pow(1.0 - Math.min(0.96, state.stiffness * 0.92), 2.1)) * fab.bendFactor;
-    const params = { substeps: 10, gravity: state.gravity, airDrag: 0.11, stretchCompliance: 0.000018, bendCompliance: Math.max(0.00015, bendComp), windX: wx, windY: wy, windZ: wz };
+    const wet = state.wetCloth;
+    const bendComp = (0.016 * Math.pow(1.0 - Math.min(0.96, state.stiffness * 0.92), 2.1)) * fab.bendFactor * (wet ? 1.35 : 1.0);
+    const params = {
+      substeps: 10,
+      gravity: state.gravity * (wet ? 1.26 : 1.0),
+      airDrag: wet ? 0.22 : 0.11,
+      frictionScale: wet ? 1.48 : 1.0,
+      stretchCompliance: 0.000018,
+      bendCompliance: Math.max(0.00015, bendComp),
+      windX: wx, windY: wy, windZ: wz,
+      vortex: vortexStrength,
+      swirl: swirlStrength,
+    };
     for (const p of activeGarment.pieces) p.step(simDt, params, collider, simHits);
     for (const r of activeGarment.ribbons) r.step(simDt, params, collider);
     if (simHits.tornTris > 0) {
@@ -2312,9 +2762,10 @@ function animate(now) {
       hitCount: simHits.count,
       avgSlideSpeed: simHits.count > 0 ? simHits.speed / simHits.count : 0,
       clothSpeed: speedSamples > 0 ? speedSum / speedSamples : 0,
-      windMag: Math.hypot(wx, wy, wz),
+      windMag: Math.hypot(wx, wy, wz) + vortexStrength * 4.5,
     });
   }
+  updateWindStreamlines(rawDt, simTime, wx, wy, wz, vortexStrength);
 
   // Every active ring literally tracks the live swinging tip of its soft RibbonTail!
   const pulse = 1.0 + Math.sin(simTime * 4.2) * 0.035;

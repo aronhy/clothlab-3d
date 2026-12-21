@@ -734,6 +734,48 @@ export class ClothAudio {
     }
   }
 
+  playMistSpray() {
+    if (!this._ready()) return;
+    // Fine atomizer water mist burst (crisp high-band airy hiss + soft dewy tail)
+    this._playNoiseBurst({
+      duration: 0.28,
+      startFreq: 5400,
+      endFreq: 2900,
+      q: 1.1,
+      gain: 0.16,
+      crisp: true,
+    });
+    this._playNoiseBurst({
+      duration: 0.22,
+      startFreq: 2100,
+      endFreq: 1200,
+      q: 0.9,
+      gain: 0.09,
+      crisp: false,
+      delay: 0.04,
+    });
+  }
+
+  playShutter() {
+    if (!this._ready()) return;
+    const t = this.ctx.currentTime;
+    // Authentic crisp mechanical DSLR mirror + curtain double-click
+    for (const [delay, f0, f1, gAmp] of [[0.0, 2200, 740, 0.11], [0.048, 1750, 520, 0.085]]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(f0, t + delay);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + delay + 0.022);
+      g.gain.setValueAtTime(gAmp, t + delay);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.028);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(t + delay);
+      osc.stop(t + delay + 0.032);
+      this._playNoiseBurst({ duration: 0.028, startFreq: 3400, endFreq: 1400, q: 1.4, gain: 0.13, crisp: true, delay });
+    }
+  }
+
   updatePhysics({ hitCount = 0, avgSlideSpeed = 0, clothSpeed = 0, windMag = 0 }) {
     if (!this.ctx || !this.rustleGain || !this.sheenGain || !this.windGain) return;
     const t = this.ctx.currentTime;

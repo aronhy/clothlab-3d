@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=44" />
+  <link rel="stylesheet" href="./src/style.css?v=47" />
   <script type="importmap">
   {
     "imports": {
@@ -89,6 +89,90 @@
       </button>
     </div>
   </div>
+
+  <div class="shutter-flash" id="shutterFlash"></div>
+
+  <button class="rail-reopen hidden" id="railReopen" title="展开快捷栏">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="9 18 15 12 9 6"></polyline>
+    </svg>
+    <span data-i18n="railOpen">快捷栏</span>
+  </button>
+
+  <aside class="studio-rail" id="studioRail" aria-label="快捷衣橱与特效栏">
+    <div class="rail-head">
+      <span class="rail-title" data-i18n="railTitle">快捷衣橱 · 特效</span>
+      <button class="rail-collapse-btn" id="railCollapse" title="收起">‹</button>
+    </div>
+
+    <div class="rail-sec">
+      <div class="rail-label" data-i18n="railGarments">服装速切</div>
+      <div class="rail-garment-list" id="railGarments"></div>
+      <div class="rail-label" style="margin-top:8px;" data-i18n="railFabrics">面料色卡</div>
+      <div class="rail-fabric-grid" id="railFabrics"></div>
+    </div>
+
+    <div class="rail-sec">
+      <div class="rail-label" data-i18n="railFx">物理特效</div>
+      <div class="rail-fx-grid">
+        <button class="rail-fx-btn" id="btnFxWind" title="切换微风 / 上升旋风">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9.59 4.59A2 2 0 1 1 11 8H2"></path>
+            <path d="M12.59 19.41A2 2 0 1 0 14 16H2"></path>
+            <path d="M17.73 7.73A2.5 2.5 0 1 1 19.5 12H2"></path>
+          </svg>
+          <span id="lblFxWind" data-i18n="fxWindOff">旋风</span>
+        </button>
+        <button class="rail-fx-btn" id="btnFxTurntable" title="360° 自动转台">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+            <path d="M3 3v5h5"></path>
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+            <path d="M16 16h5v5"></path>
+          </svg>
+          <span data-i18n="fxTurntable">转台</span>
+        </button>
+        <button class="rail-fx-btn" id="btnFxSlowMo" title="0.22x 子弹时间">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="13" r="8"></circle>
+            <path d="M12 9v4l2.5 1.5"></path>
+            <path d="M9 2h6"></path>
+          </svg>
+          <span data-i18n="fxSlowMo">慢动作</span>
+        </button>
+        <button class="rail-fx-btn" id="btnFxWet" title="水雾微湿质感">
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
+          </svg>
+          <span data-i18n="fxWet">水雾湿</span>
+        </button>
+      </div>
+      <div class="rail-label" style="margin-top:8px;" data-i18n="railLights">棚拍光影</div>
+      <div class="rail-light-row" id="railLights">
+        <button class="light-dot active" data-light="gallery" title="冷白画廊" style="background: radial-gradient(circle at 35% 35%, #ffffff 0%, #c8d7e6 55%, #5c6d7d 100%);"></button>
+        <button class="light-dot" data-light="sunset" title="暖金日落" style="background: radial-gradient(circle at 35% 35%, #fff2c6 0%, #f59c42 52%, #6e3745 100%);"></button>
+        <button class="light-dot" data-light="neon" title="赛博霓虹" style="background: linear-gradient(135deg, #2ff6ff 0%, #5e44f7 52%, #ff3b9a 100%);"></button>
+        <button class="light-dot" data-light="spotlight" title="暗调聚光" style="background: radial-gradient(circle at 38% 28%, #f8fbff 0%, #4d5866 42%, #11151b 100%);"></button>
+      </div>
+    </div>
+
+    <div class="rail-sec">
+      <div class="rail-label" data-i18n="railCamSnap">视角 · 截图</div>
+      <div class="rail-cam-grid" id="railCamButtons">
+        <button class="rail-cam-btn active" data-cam="full" data-i18n="camFull">全身</button>
+        <button class="rail-cam-btn" data-cam="upper" data-i18n="camUpper">上身</button>
+        <button class="rail-cam-btn" data-cam="waist" data-i18n="camWaist">腰臀</button>
+        <button class="rail-cam-btn" data-cam="back" data-i18n="camBack">背面</button>
+      </div>
+      <button class="rail-snap-btn" id="btnCleanSnap" title="隐藏 UI 导出高清 PNG">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+          <circle cx="12" cy="13" r="4"></circle>
+        </svg>
+        <span data-i18n="btnSnap">纯净棚拍截图</span>
+      </button>
+    </div>
+  </aside>
 
   <div class="top-actions">
     <button class="audio-quick-btn active" id="quickAudioToggle" aria-label="音效开关" title="音效开">
@@ -421,7 +505,7 @@
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=45"></script>
+  <script type="module" src="./src/main.js?v=46"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

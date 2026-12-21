@@ -94,6 +94,128 @@ html, body {
 }
 .dock-mini-btn.accent:hover { background: rgba(94, 242, 194, 0.26); }
 
+/* Left Studio Quick Rail (Wardrobe + Swatches + Physics FX + Lights + Camera/Snap) */
+.shutter-flash {
+  position: fixed; inset: 0; z-index: 95; background: #ffffff;
+  opacity: 0; pointer-events: none; transition: opacity 0.22s ease;
+}
+.shutter-flash.flash { opacity: 0.72; transition: none; }
+
+.rail-reopen {
+  position: fixed; top: 66px; left: 18px; z-index: 26;
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 30px; padding: 0 10px; border-radius: 10px;
+  border: 1px solid var(--glass-border); background: var(--glass-bg);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  color: var(--text-main); font-size: 11px; font-weight: 500;
+  cursor: pointer; transition: all 0.16s ease;
+}
+.rail-reopen:hover { background: rgba(38, 48, 58, 0.84); border-color: rgba(255, 255, 255, 0.28); }
+
+.studio-rail {
+  position: fixed; top: 64px; left: 18px; z-index: 25;
+  width: 170px; max-height: calc(100vh - 82px); overflow-y: auto;
+  padding: 8px 9px; border-radius: 14px;
+  background: rgba(22, 29, 36, 0.62); border: 1px solid var(--glass-border);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.24);
+  transition: opacity 0.2s ease, transform 0.22s ease;
+}
+.studio-rail.collapsed { opacity: 0; pointer-events: none; transform: translateX(-16px); }
+.studio-rail::-webkit-scrollbar { width: 3px; }
+.studio-rail::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.20); border-radius: 2px; }
+
+.rail-head {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 6px; padding-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rail-title { font-size: 10.5px; font-weight: 600; color: rgba(238, 244, 250, 0.88); letter-spacing: 0.03em; }
+.rail-collapse-btn {
+  width: 20px; height: 20px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06); color: var(--text-muted); font-size: 14px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.rail-collapse-btn:hover { background: rgba(255, 255, 255, 0.16); color: var(--text-main); }
+
+.rail-sec { margin-bottom: 7px; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.rail-sec:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+.rail-label { font-size: 9.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; letter-spacing: 0.04em; text-transform: uppercase; }
+
+.rail-garment-list { display: flex; flex-direction: column; gap: 2.5px; }
+.rail-garment-btn {
+  width: 100%; padding: 3.5px 7px; border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.07); background: rgba(255, 255, 255, 0.04);
+  color: rgba(236, 242, 248, 0.86); font-size: 10.5px; text-align: left;
+  cursor: pointer; transition: all 0.14s ease;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rail-garment-btn:hover { background: rgba(255, 255, 255, 0.13); color: #ffffff; }
+.rail-garment-btn.active {
+  background: var(--accent-soft); border-color: rgba(248, 193, 70, 0.72);
+  color: #ffe8ad; font-weight: 600;
+}
+
+.rail-fabric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; justify-items: center; padding: 1px 2px 0; }
+.fabric-pearl {
+  width: 22px; height: 22px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.24), inset 0 -2px 4px rgba(0, 0, 0, 0.36);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.fabric-pearl:hover { transform: scale(1.13); border-color: rgba(255, 255, 255, 0.65); }
+.fabric-pearl.active {
+  border-color: var(--accent); transform: scale(1.14);
+  box-shadow: 0 0 0 2px rgba(248, 193, 70, 0.42), inset 0 2px 4px rgba(255, 255, 255, 0.28);
+}
+
+.rail-fx-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.rail-fx-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  padding: 5.5px 4px; border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.11); background: rgba(255, 255, 255, 0.05);
+  color: rgba(235, 242, 248, 0.88); font-size: 10px; font-weight: 500;
+  cursor: pointer; transition: all 0.15s ease; white-space: nowrap; overflow: hidden;
+}
+.rail-fx-btn:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.26); }
+.rail-fx-btn.active {
+  background: rgba(94, 242, 194, 0.17); border-color: rgba(94, 242, 194, 0.62);
+  color: #ccfff2; font-weight: 600;
+}
+.rail-fx-btn.hot {
+  background: var(--accent-soft); border-color: rgba(248, 193, 70, 0.75);
+  color: #ffe8ad; font-weight: 600;
+}
+.rail-fx-btn svg { flex-shrink: 0; }
+
+.rail-light-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; justify-items: center; padding-top: 2px; }
+.light-dot {
+  width: 24px; height: 24px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.light-dot:hover { transform: scale(1.13); border-color: rgba(255, 255, 255, 0.72); }
+.light-dot.active {
+  border-color: var(--accent); transform: scale(1.14);
+  box-shadow: 0 0 0 2px rgba(248, 193, 70, 0.44);
+}
+
+.rail-cam-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; margin-bottom: 6px; }
+.rail-cam-btn {
+  padding: 4.5px 4px; border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.11); background: rgba(255, 255, 255, 0.05);
+  color: rgba(235, 242, 248, 0.88); font-size: 10px; cursor: pointer; transition: all 0.14s ease;
+}
+.rail-cam-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.rail-cam-btn.active { background: var(--accent-soft); border-color: var(--accent); color: #ffe5a8; font-weight: 600; }
+
+.rail-snap-btn {
+  width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 6px 6px; border-radius: 8px;
+  border: 1px solid rgba(94, 242, 194, 0.52); background: rgba(94, 242, 194, 0.15);
+  color: #c8fff0; font-size: 10.5px; font-weight: 600; cursor: pointer; transition: all 0.15s ease;
+}
+.rail-snap-btn:hover { background: rgba(94, 242, 194, 0.28); border-color: rgba(94, 242, 194, 0.82); }
+
 .top-actions {
   position: fixed; top: 16px; right: 18px; z-index: 30;
   display: flex; align-items: center; gap: 8px;

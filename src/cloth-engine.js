@@ -785,7 +785,9 @@ export class ClothPiece {
     const g = params.gravity ?? -9.81;
     const airDamp = Math.pow(Math.max(0.0, 1.0 - (params.airDrag ?? 0.11)), h * 60 / substeps);
     const windX = params.windX ?? 0, windY = params.windY ?? 0, windZ = params.windZ ?? 0;
-    const windStrength = Math.hypot(windX, windY, windZ);
+    const vortex = params.vortex ?? 0;
+    const swirl = params.swirl ?? 0;
+    const windStrength = Math.hypot(windX, windY, windZ) + Math.abs(vortex) + Math.abs(swirl);
     const stretchComp = (params.stretchCompliance ?? 0.000018) / h2;
     const bendComp = (params.bendCompliance ?? 0.0022) / h2;
 
@@ -804,9 +806,21 @@ export class ClothPiece {
         const area2 = Math.hypot(nx, ny, nz);
         if (area2 < 1e-8) continue;
         const unx = nx / area2, uny = ny / area2, unz = nz / area2;
-        const rvx = windX - (pos[a3] - prev[a3]) / Math.max(1e-5, h);
-        const rvy = windY - (pos[a3 + 1] - prev[a3 + 1]) / Math.max(1e-5, h);
-        const rvz = windZ - (pos[a3 + 2] - prev[a3 + 2]) / Math.max(1e-5, h);
+        let lwx = windX, lwy = windY, lwz = windZ;
+        if (vortex > 0.01 || Math.abs(swirl) > 0.01) {
+          const cx = (pos[a3] + pos[b3] + pos[c3]) / 3;
+          const cz = (pos[a3 + 2] + pos[b3 + 2] + pos[c3 + 2]) / 3;
+          const r = Math.hypot(cx, cz) + 0.04;
+          const tx = -cz / r, tz = cx / r;
+          const rx = cx / r, rz = cz / r;
+          const tang = vortex * 4.4 + swirl * 2.1;
+          lwx += tx * tang + rx * vortex * 1.45;
+          lwy += vortex * 5.2;
+          lwz += tz * tang + rz * vortex * 1.45;
+        }
+        const rvx = lwx - (pos[a3] - prev[a3]) / Math.max(1e-5, h);
+        const rvy = lwy - (pos[a3 + 1] - prev[a3 + 1]) / Math.max(1e-5, h);
+        const rvz = lwz - (pos[a3 + 2] - prev[a3 + 2]) / Math.max(1e-5, h);
         const mag = (rvx * unx + rvy * uny + rvz * unz) * area2 * dragScale * 0.5;
         fxArr[a3] += unx * mag; fxArr[a3 + 1] += uny * mag; fxArr[a3 + 2] += unz * mag;
         fxArr[b3] += unx * mag; fxArr[b3 + 1] += uny * mag; fxArr[b3 + 2] += unz * mag;
@@ -816,7 +830,7 @@ export class ClothPiece {
 
     const dA = this.distA, dB = this.distB, dRest = this.distRest, dComp = this.distComp, dLam = this.distLambda, dAct = this.distActive;
     const bA = this.bendA, bB = this.bendB, bRest = this.bendRest, bLam = this.bendLambda, bAct = this.bendActive;
-    const fasteners = this.fasteners, thickness = this.thickness, friction = this.friction;
+    const fasteners = this.fasteners, thickness = this.thickness, friction = Math.min(0.92, this.friction * (params.frictionScale ?? 1.0));
     const maxStepVel = 0.028;
 
     for (let s = 0; s < substeps; s++) {
@@ -986,6 +1000,7 @@ export class RibbonTail {
   step(dt, params, collider) {
     const substeps = 6, h = dt / substeps, h2 = h * h, g = params.gravity ?? -9.81;
     const windX = params.windX ?? 0, windZ = params.windZ ?? 0;
+    const vortex = params.vortex ?? 0, swirl = params.swirl ?? 0;
     const a3 = this.anchorIdx * 3;
     const ax = this.parentCloth.pos[a3], ay = this.parentCloth.pos[a3 + 1], az = this.parentCloth.pos[a3 + 2];
 
@@ -1000,9 +1015,18 @@ export class RibbonTail {
         const driftX = (this.ringAttached && this.ringDrift) ? this.ringDrift.x * (i / this.segments) : 0;
         const driftY = (this.ringAttached && this.ringDrift) ? this.ringDrift.y * (i / this.segments) : 0;
         const driftZ = (this.ringAttached && this.ringDrift) ? this.ringDrift.z * (i / this.segments) : 0;
-        this.pos[i3] += vx + (windX * 0.25 + driftX) * h2;
-        this.pos[i3 + 1] += vy + (g + driftY) * h2;
-        this.pos[i3 + 2] += vz + (windZ * 0.25 + driftZ) * h2;
+        let swX = 0, swY = 0, swZ = 0;
+        if (vortex > 0.01 || Math.abs(swirl) > 0.01) {
+          const rx = this.pos[i3], rz = this.pos[i3 + 2];
+          const rr = Math.hypot(rx, rz) + 0.05;
+          const tang = vortex * 2.2 + swirl * 1.1;
+          swX = (-rz / rr) * tang;
+          swY = vortex * 1.8;
+          swZ = (rx / rr) * tang;
+        }
+        this.pos[i3] += vx + (windX * 0.25 + driftX + swX) * h2;
+        this.pos[i3 + 1] += vy + (g + driftY + swY) * h2;
+        this.pos[i3 + 2] += vz + (windZ * 0.25 + driftZ + swZ) * h2;
       }
       if (this.pinnedTipTarget) {
         const t3 = this.segments * 3;
