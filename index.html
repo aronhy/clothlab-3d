@@ -20,7 +20,7 @@
   <canvas id="viewport"></canvas>
 
   <div class="drop-overlay" id="dropOverlay">
-    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ/.GLB 服装 或 .VRM 角色/头部</div>
+    <div class="drop-box" data-i18n="dropText">松开以导入 .OBJ / .GLB / .GLTF 服装网格</div>
   </div>
 
   <div class="loading-overlay" id="loadingOverlay">
@@ -44,7 +44,7 @@
   <aside class="panel collapsed" id="controlPanel">
     <div class="drawer-tabs" id="drawerTabs">
       <button class="drawer-tab active" data-tab="cloth" data-i18n="tabCloth">服装物理</button>
-      <button class="drawer-tab" data-tab="avatar" data-i18n="tabAvatar">捏脸捏人</button>
+      <button class="drawer-tab" data-tab="avatar" data-i18n="tabAvatar">身材调节</button>
     </div>
 
     <div class="section">
@@ -228,7 +228,7 @@
           <button class="btn" data-preset="petite" data-i18n="presetPetite">娇小甜妹</button>
         </div>
         <div class="btn-grid" style="margin-top:5px;">
-          <button class="btn primary" id="btnRandomAvatar" data-i18n="btnRandomAvatar">随机捏一个</button>
+          <button class="btn primary" id="btnRandomAvatar" data-i18n="btnRandomAvatar">随机体型</button>
           <button class="btn" id="btnResetAvatar" data-i18n="btnResetAvatar">恢复默认</button>
         </div>
       </div>
@@ -326,16 +326,16 @@
       </div>
 
       <div class="section">
-        <button class="btn primary" id="btnShareAvatar" style="width:100%;" data-i18n="btnShareAvatar">复制我的专属角色链接</button>
+        <button class="btn primary" id="btnShareAvatar" style="width:100%;" data-i18n="btnShareAvatar">复制专属体型链接</button>
       </div>
     </div><!-- /#tabAvatar -->
   </aside>
 
   <div class="toast" id="toast"></div>
   <div class="ring-tooltip" id="ringTooltip"></div>
-  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 可拖入 .OBJ/.GLB 衣服或 .VRM 美型角色/头部 · 按 R 复原</div>
+  <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=29"></script>
+  <script type="module" src="./src/main.js?v=30"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

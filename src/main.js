@@ -6,8 +6,8 @@ import { createFabricLibrary } from './textures.js?v=14';
 import { GARMENT_PRESETS } from './garments.js?v=15';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
-import { ClothAudio } from './audio.js?v=28';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=28';
+import { ClothAudio } from './audio.js?v=30';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=30';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -15,8 +15,8 @@ import {
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=28';
-import { VrmAvatarController } from './vrm-avatar.js?v=28';
+} from './character-creator.js?v=30';
+import { VrmAvatarController } from './vrm-avatar.js?v=30';
 
 const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -468,11 +468,9 @@ async function loadFemaleMannequin() {
   colliderDebugGroup = collider.buildDebugGroup();
   colliderDebugGroup.visible = state.showColliders;
   scene.add(colliderDebugGroup);
-  await loadAvatarAssets();
+  applySkinAndFaceVisuals();
+  applyAvatarBody(false);
   loadGarment(state.garmentId || 'lace_ensemble', state.fabricId);
-  if (avatar.headMode === 'vrm_head' || avatar.headMode === 'vrm_full') {
-    await activateHeadMode(avatar.headMode, false);
-  }
   if (loadedFromShareHash) showToast(t('toastAvatarLoaded'), 2800);
 }
 
@@ -1057,8 +1055,7 @@ window.addEventListener('drop', (e) => {
   dropOverlay.classList.remove('show');
   const f = e.dataTransfer?.files?.[0];
   if (!f) return;
-  if ((f.name || '').toLowerCase().endsWith('.vrm')) loadUserVrmFile(f);
-  else applyCustomImportFile(f, true);
+  applyCustomImportFile(f, true);
 });
 
 window.addEventListener('keydown', (e) => {
