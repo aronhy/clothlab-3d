@@ -466,12 +466,39 @@ function buildCrimsonLaceColorTex() {
   return tex;
 }
 
+function buildRoseLaceColorTex() {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S; c.height = S;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, S);
+  g.addColorStop(0.0, '#c8607a');
+  g.addColorStop(0.22, '#f09bb0');
+  g.addColorStop(0.80, '#e6849d');
+  g.addColorStop(1.0, '#b9536e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  // Delicate dusty-rose satin top piping
+  ctx.fillStyle = '#ad4863';
+  ctx.fillRect(0, 0, S, 12);
+  ctx.fillStyle = '#ffc5d4';
+  ctx.fillRect(0, 11, S, 1.5);
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 6;
+  return tex;
+}
+
 export function createFabricLibrary() {
   const lace = buildBlackLaceSet();
   const crimsonLaceMap = buildCrimsonLaceColorTex();
+  const roseLaceMap = buildRoseLaceColorTex();
   const sheerMesh = buildSheerMeshSet();
   const satinTex = buildTailoredWeaveCanvas('#f0ebe2', '#ffffff', { grain: 0.035, topStitch: 'rgba(210,198,178,0.65)', hemShade: 'rgba(182,170,152,0.28)' });
   const satinBump = buildTailoredWeaveCanvas('#808080', '#a8a8a8', { grain: 0.04, bump: true });
+  const obsidianTex = buildTailoredWeaveCanvas('#101319', '#2b3240', { grain: 0.03, topStitch: 'rgba(165,180,205,0.42)', hemShade: 'rgba(6,8,12,0.48)' });
   const champagneTex = buildTailoredWeaveCanvas('#dfd0b6', '#fff5e4', { grain: 0.04, topStitch: 'rgba(170,145,105,0.6)', hemShade: 'rgba(135,112,78,0.28)' });
   const velvetTex = buildTailoredWeaveCanvas('#6a1a29', '#a62f46', { grain: 0.14, topStitch: 'rgba(42,8,15,0.55)', hemShade: 'rgba(28,4,10,0.42)' });
   const organzaTex = buildTailoredWeaveCanvas('#2b3644', '#6d829c', { grain: 0.05, topStitch: 'rgba(185,205,228,0.55)', hemShade: 'rgba(18,24,32,0.35)' });
@@ -499,6 +526,16 @@ export function createFabricLibrary() {
         sheen: 0.48, sheenColor: new THREE.Color(0xf05c76), side: THREE.DoubleSide, depthWrite: true,
       }),
     },
+    rose_lace: {
+      label: '樱粉蕾丝',
+      bendFactor: 0.62,
+      density: 0.80,
+      makeMaterial: () => new THREE.MeshPhysicalMaterial({
+        color: 0xffffff, map: roseLaceMap, alphaMap: lace.alphaMap, bumpMap: lace.bumpMap, bumpScale: 0.0044,
+        transparent: true, alphaTest: 0.10, opacity: 0.96, roughness: 0.48, metalness: 0.02,
+        sheen: 0.62, sheenColor: new THREE.Color(0xffd2df), side: THREE.DoubleSide, depthWrite: true,
+      }),
+    },
     sheer_mesh: {
       label: '透肤黑纱',
       bendFactor: 0.52,
@@ -507,6 +544,16 @@ export function createFabricLibrary() {
         color: 0xffffff, map: sheerMesh.map, alphaMap: sheerMesh.alphaMap,
         transparent: true, alphaTest: 0.04, opacity: 0.62, roughness: 0.34, metalness: 0.04,
         sheen: 0.50, sheenColor: new THREE.Color(0x8894a8), side: THREE.DoubleSide, depthWrite: false,
+      }),
+    },
+    obsidian_satin: {
+      label: '黑曜漆光缎',
+      bendFactor: 0.50,
+      density: 0.92,
+      makeMaterial: () => new THREE.MeshPhysicalMaterial({
+        map: obsidianTex, bumpMap: satinBump, bumpScale: 0.0014, color: 0x1a1e28,
+        roughness: 0.16, metalness: 0.18, clearcoat: 0.78, clearcoatRoughness: 0.14,
+        sheen: 0.55, sheenColor: new THREE.Color(0x8fa4c4), side: THREE.DoubleSide,
       }),
     },
     ivory_satin: {

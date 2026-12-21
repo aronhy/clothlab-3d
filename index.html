@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=51" />
+  <link rel="stylesheet" href="./src/style.css?v=52" />
   <script type="importmap">
   {
     "imports": {
@@ -119,7 +119,19 @@
   <aside class="studio-rail" id="studioRail" data-mobile-tab="garments" aria-label="快捷衣橱与特效栏">
     <div class="rail-head">
       <span class="rail-title" data-i18n="railTitle">快捷衣橱 · 特效</span>
-      <button class="rail-collapse-btn" id="railCollapse" title="收起">‹</button>
+      <div class="rail-head-btns">
+        <button class="rail-random-btn" id="btnRandomLook" title="随机换装" aria-label="随机换装">
+          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+            <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="15.5" cy="8.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="12" cy="12" r="1.2" fill="currentColor"></circle>
+            <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor"></circle>
+            <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"></circle>
+          </svg>
+        </button>
+        <button class="rail-collapse-btn" id="railCollapse" title="收起">‹</button>
+      </div>
     </div>
 
     <div class="mobile-rail-tabs" id="mobileRailTabs" role="tablist">
@@ -127,11 +139,24 @@
       <button class="m-rail-tab" data-mtab="fabrics" data-i18n="mtabFabrics">面料</button>
       <button class="m-rail-tab" data-mtab="fx" data-i18n="mtabFx">特效</button>
       <button class="m-rail-tab" data-mtab="camera" data-i18n="mtabCam">镜头</button>
+      <button class="m-rail-rand" id="btnMobileRandomLook" title="随机换装" aria-label="随机换装">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+          <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor"></circle>
+          <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor"></circle>
+          <circle cx="12" cy="12" r="1.2" fill="currentColor"></circle>
+        </svg>
+      </button>
       <button class="m-rail-hide" id="mobileRailCollapse" aria-label="收起">⌄</button>
     </div>
 
     <div class="rail-sec rail-sec-garments" data-rail-sec="garments">
-      <div class="rail-label" data-i18n="railGarments">服装速切</div>
+      <div class="rail-cat-row" id="railCatTabs">
+        <button class="rail-cat-btn active" data-cat="all" data-i18n="catAll">全部</button>
+        <button class="rail-cat-btn" data-cat="lingerie" data-i18n="catLingerie">情趣</button>
+        <button class="rail-cat-btn" data-cat="sleepwear" data-i18n="catSleepwear">睡衣</button>
+        <button class="rail-cat-btn" data-cat="couture" data-i18n="catCouture">高定</button>
+      </div>
       <div class="rail-garment-list" id="railGarments"></div>
     </div>
 
@@ -533,7 +558,7 @@
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=51"></script>
+  <script type="module" src="./src/main.js?v=52"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

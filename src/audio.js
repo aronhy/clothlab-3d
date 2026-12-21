@@ -13,7 +13,9 @@
 const FABRIC_ACOUSTIC_PROFILES = {
   black_lace:      { freq: 2250, q: 1.55, sheen: 0.72, gain: 0.95 },
   crimson_lace:    { freq: 2300, q: 1.55, sheen: 0.75, gain: 0.96 },
+  rose_lace:       { freq: 2420, q: 1.55, sheen: 0.80, gain: 0.92 },
   sheer_mesh:      { freq: 2650, q: 1.75, sheen: 0.92, gain: 0.88 },
+  obsidian_satin:  { freq: 2100, q: 1.40, sheen: 0.98, gain: 1.04 },
   ivory_satin:     { freq: 2500, q: 1.35, sheen: 0.95, gain: 1.00 },
   champagne_silk:  { freq: 2850, q: 1.40, sheen: 1.00, gain: 0.94 },
   mist_organza:    { freq: 3150, q: 1.65, sheen: 1.05, gain: 0.96 },

@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=46';
-import { createFabricLibrary } from './textures.js?v=37';
-import { GARMENT_PRESETS } from './garments.js?v=46';
+import { createFabricLibrary } from './textures.js?v=52';
+import { GARMENT_PRESETS, pickRandomLook } from './garments.js?v=52';
 import { importCustomGarmentFile } from './cloth-importer.js?v=46';
 import { WebcamHandTracker } from './hand-tracker.js';
-import { ClothAudio } from './audio.js?v=46';
-import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=50';
+import { ClothAudio } from './audio.js?v=52';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=52';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -34,7 +34,9 @@ resizeFxOverlay();
 const FABRIC_FLECK_COLORS = {
   black_lace: '#2a2e36',
   crimson_lace: '#cf2a42',
+  rose_lace: '#f098b0',
   sheer_mesh: '#3b414c',
+  obsidian_satin: '#1b212e',
   ivory_satin: '#f6f0e4',
   champagne_silk: '#ebd5b8',
   burgundy_velvet: '#8a1f36',
@@ -543,7 +545,7 @@ function goToCamera(key) {
 }
 
 const state = {
-  mode: 'untie', garmentId: 'lace_ensemble', fabricId: 'black_lace', squishFeel: 'natural',
+  mode: 'untie', garmentId: 'lace_bikini', fabricId: 'black_lace', garmentCategory: 'all', squishFeel: 'natural',
   windMode: 'off', turntable: false, slowMo: false, savedSpeed: 1.0, wetCloth: false, lightPreset: 'gallery',
   gravity: -9.8, stiffness: 0.35, wind: 0.0, speed: 1.0, jiggle: 1.0,
   showColliders: false, wireframe: false, audioEnabled: true, webcamActive: false,
@@ -595,8 +597,29 @@ const avatar = loadSavedAvatar();
 // Locked to classic faceless white porcelain mannequin
 avatar.headMode = 'blank'; avatar.skin = 'porcelain'; avatar.hair = 'none';
 const loadedFromShareHash = window.location.hash.includes('avatar=');
-if (avatar.garmentId) state.garmentId = avatar.garmentId;
-if (avatar.fabricId && fabricLib[avatar.fabricId]) state.fabricId = avatar.fabricId;
+const LAST_RANDOM_GARMENT_KEY = 'clothlab_last_garment';
+{
+  const qs = new URLSearchParams(window.location.search);
+  const qGarment = qs.get('garment');
+  const qFabric = qs.get('fabric');
+  if (qGarment && GARMENT_PRESETS.some((g) => g.id === qGarment)) {
+    state.garmentId = qGarment;
+    const preset = GARMENT_PRESETS.find((g) => g.id === qGarment);
+    state.fabricId = (qFabric && fabricLib[qFabric]) ? qFabric : (preset?.defaultFabric || 'black_lace');
+  } else if (loadedFromShareHash && avatar.garmentId) {
+    state.garmentId = avatar.garmentId;
+    if (avatar.fabricId && fabricLib[avatar.fabricId]) state.fabricId = avatar.fabricId;
+  } else {
+    // Random fresh curated outfit on every visit/reload (never repeats the immediate previous garment!)
+    let prevId = null;
+    try { prevId = localStorage.getItem(LAST_RANDOM_GARMENT_KEY); } catch {}
+    const look = pickRandomLook(prevId, 'all');
+    state.garmentId = look.garmentId;
+    state.fabricId = fabricLib[look.fabricId] ? look.fabricId : 'black_lace';
+  }
+  try { localStorage.setItem(LAST_RANDOM_GARMENT_KEY, state.garmentId); } catch {}
+  audio.setFabric(state.fabricId);
+}
 delete avatar.garmentId;
 delete avatar.fabricId;
 
@@ -2230,7 +2253,9 @@ document.getElementById('camClose').addEventListener('click', () => { if (state.
 const FABRIC_PEARL_STYLES = {
   black_lace:      'radial-gradient(circle at 32% 30%, #464c58 0%, #1a1d24 58%, #0a0c10 100%)',
   crimson_lace:    'radial-gradient(circle at 32% 30%, #ff5a72 0%, #b81932 54%, #520815 100%)',
+  rose_lace:       'radial-gradient(circle at 32% 28%, #ffe1ea 0%, #f092ad 56%, #b54d6b 100%)',
   sheer_mesh:      'repeating-linear-gradient(45deg, rgba(220,230,242,0.22) 0 2px, rgba(20,24,32,0.85) 2px 5px)',
+  obsidian_satin:  'radial-gradient(circle at 28% 24%, #8294b4 0%, #242a38 38%, #080a0f 100%)',
   ivory_satin:     'radial-gradient(circle at 32% 28%, #ffffff 0%, #f4ede0 56%, #cfc4b0 100%)',
   champagne_silk:  'radial-gradient(circle at 32% 28%, #fff6e5 0%, #e5c69d 56%, #a8835a 100%)',
   burgundy_velvet: 'radial-gradient(circle at 32% 30%, #b53a54 0%, #6d152a 58%, #320612 100%)',
@@ -2265,17 +2290,53 @@ for (const g of GARMENT_PRESETS) {
   const rb = document.createElement('button');
   rb.className = 'rail-garment-card';
   rb.dataset.garment = g.id;
+  rb.dataset.category = g.category || 'couture';
   rb.title = tGarment(g.id);
   rb.setAttribute('aria-label', tGarment(g.id));
   const img = document.createElement('img');
-  img.src = `./assets/thumbs/${g.id}.jpg?v=48`;
+  img.src = `./assets/thumbs/${g.id}.jpg?v=52`;
   img.alt = tGarment(g.id);
   img.loading = 'eager';
   img.decoding = 'async';
   rb.appendChild(img);
-  rb.addEventListener('click', () => { audio.unlock(); loadGarment(g.id, state.fabricId, true); });
+  rb.addEventListener('click', () => {
+    audio.unlock();
+    try { localStorage.setItem(LAST_RANDOM_GARMENT_KEY, g.id); } catch {}
+    loadGarment(g.id, state.fabricId, true);
+  });
   railGarmentsEl.appendChild(rb);
 }
+
+function applyGarmentCategoryFilter(cat) {
+  state.garmentCategory = cat || 'all';
+  document.querySelectorAll('#railCatTabs .rail-cat-btn').forEach((b) => b.classList.toggle('active', b.dataset.cat === state.garmentCategory));
+  document.querySelectorAll('#railGarments .rail-garment-card').forEach((card) => {
+    const match = state.garmentCategory === 'all' || card.dataset.category === state.garmentCategory;
+    card.classList.toggle('hidden', !match);
+  });
+}
+
+document.querySelectorAll('#railCatTabs .rail-cat-btn').forEach((b) => {
+  b.addEventListener('click', () => {
+    audio.unlock();
+    audio.playClick(1.06);
+    applyGarmentCategoryFilter(b.dataset.cat);
+  });
+});
+
+function triggerRandomOutfit() {
+  audio.unlock();
+  const look = pickRandomLook(state.garmentId, isMobileViewport() ? 'all' : state.garmentCategory);
+  try { localStorage.setItem(LAST_RANDOM_GARMENT_KEY, look.garmentId); } catch {}
+  loadGarment(look.garmentId, look.fabricId, true);
+  const activeCard = railGarmentsEl.querySelector(`.rail-garment-card[data-garment="${look.garmentId}"]`);
+  if (activeCard && !activeCard.classList.contains('hidden')) {
+    activeCard.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }
+  showToast(t('toastRandomLook', { garment: tGarment(look.garmentId), fabric: tFabric(look.fabricId) }), 1900);
+}
+document.getElementById('btnRandomLook')?.addEventListener('click', triggerRandomOutfit);
+document.getElementById('btnMobileRandomLook')?.addEventListener('click', triggerRandomOutfit);
 const fabricButtonsEl = document.getElementById('fabricButtons');
 const railFabricsEl = document.getElementById('railFabrics');
 for (const [id, spec] of Object.entries(fabricLib)) {
@@ -2344,6 +2405,10 @@ function applyLanguage(code, persist = false) {
   document.getElementById('dockCut').title = t('modeCut');
   document.getElementById('dockUndoCut').title = t('btnUndoCut');
   document.getElementById('dockHealCuts').title = t('btnHealCuts');
+  const rlBtn = document.getElementById('btnRandomLook');
+  const mrlBtn = document.getElementById('btnMobileRandomLook');
+  if (rlBtn) { rlBtn.title = t('btnRandomLook'); rlBtn.setAttribute('aria-label', t('btnRandomLook')); }
+  if (mrlBtn) { mrlBtn.title = t('btnRandomLook'); mrlBtn.setAttribute('aria-label', t('btnRandomLook')); }
   syncQuickFxUI();
   syncAudioUI();
   btnWebcam.textContent = state.webcamActive ? t('webcamStop') : (webcamStarting ? t('webcamStarting') : t('webcamStart'));

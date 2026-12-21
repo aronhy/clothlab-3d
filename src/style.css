@@ -132,12 +132,33 @@ html, body {
   margin-bottom: 6px; padding-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .rail-title { font-size: 10.5px; font-weight: 600; color: rgba(238, 244, 250, 0.88); letter-spacing: 0.03em; }
+.rail-head-btns { display: inline-flex; align-items: center; gap: 4px; }
+.rail-random-btn,
 .rail-collapse-btn {
   width: 20px; height: 20px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.06); color: var(--text-muted); font-size: 14px; line-height: 1;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  transition: all 0.14s ease;
 }
+.rail-random-btn { color: #ffe5a8; border-color: rgba(248, 193, 70, 0.34); background: rgba(248, 193, 70, 0.10); }
+.rail-random-btn:hover { background: rgba(248, 193, 70, 0.24); border-color: rgba(248, 193, 70, 0.72); color: #fff2cc; }
 .rail-collapse-btn:hover { background: rgba(255, 255, 255, 0.16); color: var(--text-main); }
+
+.rail-cat-row {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
+  margin-bottom: 5px;
+}
+.rail-cat-btn {
+  padding: 2.5px 2px; border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted); font-size: 9.5px; font-weight: 500;
+  cursor: pointer; transition: all 0.13s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rail-cat-btn:hover { background: rgba(255, 255, 255, 0.12); color: var(--text-main); }
+.rail-cat-btn.active {
+  background: var(--accent-soft); border-color: rgba(248, 193, 70, 0.65);
+  color: #ffe8ad; font-weight: 600;
+}
 
 .rail-sec { margin-bottom: 7px; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .rail-sec-garments { margin-bottom: 6px; padding-bottom: 0; border-bottom: none; }
@@ -145,7 +166,12 @@ html, body {
 .mobile-rail-tabs { display: none; }
 .rail-label { font-size: 9.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; letter-spacing: 0.04em; text-transform: uppercase; }
 
-.rail-garment-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
+.rail-garment-list {
+  display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px;
+  max-height: 264px; overflow-y: auto; padding-right: 2px;
+}
+.rail-garment-list::-webkit-scrollbar { width: 3px; }
+.rail-garment-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 2px; }
 .rail-garment-card {
   position: relative; width: 100%; height: 52px; padding: 0; border-radius: 8px;
   overflow: hidden; cursor: pointer;
@@ -173,9 +199,9 @@ html, body {
   background: var(--accent); box-shadow: 0 0 6px rgba(248, 193, 70, 0.95);
 }
 
-.rail-fabric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; justify-items: center; padding: 1px 2px 0; }
+.rail-fabric-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; justify-items: center; padding: 1px 1px 0; }
 .fabric-pearl {
-  width: 22px; height: 22px; border-radius: 50%; padding: 0; cursor: pointer;
+  width: 21px; height: 21px; border-radius: 50%; padding: 0; cursor: pointer;
   border: 1.5px solid rgba(255, 255, 255, 0.28);
   box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.24), inset 0 -2px 4px rgba(0, 0, 0, 0.36);
   transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
@@ -428,12 +454,18 @@ input[type="range"]::-webkit-slider-thumb {
     background: var(--accent-soft); border-color: rgba(248, 193, 70, 0.68);
     color: #ffe8ad; font-weight: 600;
   }
+  .m-rail-rand {
+    width: 28px; height: 27px; flex-shrink: 0; border-radius: 8px;
+    border: 1px solid rgba(248, 193, 70, 0.42); background: rgba(248, 193, 70, 0.13);
+    color: #ffe5a8; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
   .m-rail-hide {
     width: 28px; height: 27px; flex-shrink: 0; border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06);
     color: var(--text-muted); font-size: 15px; line-height: 1;
     display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
   }
+  .rail-cat-row { display: none; }
 
   .rail-sec { display: none; margin: 0; padding: 0; border: none; }
   .studio-rail[data-mobile-tab="garments"] .rail-sec[data-rail-sec="garments"],
@@ -458,12 +490,13 @@ input[type="range"]::-webkit-slider-thumb {
     flex: 0 0 68px; width: 68px; height: 64px; border-radius: 10px;
   }
 
-  /* 8 large thumb-friendly fabric pearls in 1 clean row */
+  /* 10 thumb-friendly fabric pearls in 1 clean centered row */
   .rail-fabric-grid {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 6px; padding: 10px 4px;
+    gap: 4px; padding: 11px 2px; overflow-x: auto; scrollbar-width: none;
   }
-  .fabric-pearl { width: 32px; height: 32px; flex-shrink: 0; }
+  .rail-fabric-grid::-webkit-scrollbar { display: none; }
+  .fabric-pearl { width: 28px; height: 28px; flex-shrink: 0; }
 
   /* Effects + 4 studio lights cleanly stacked in 2 compact thumb rows */
   .rail-fx-grid {
@@ -505,7 +538,7 @@ input[type="range"]::-webkit-slider-thumb {
 @media (max-width: 430px) {
   .dock-btn { padding: 0 6.5px; font-size: 10.5px; gap: 3px; }
   .panel-toggle { padding: 0 8px; font-size: 11px; }
-  .fabric-pearl { width: 29px; height: 29px; }
+  .fabric-pearl { width: 26px; height: 26px; }
 }
 
 /* Ultra-narrow foldable cover screen (e.g. closed iPhone Duo / Fold outer screen <= 355px) */
@@ -567,11 +600,11 @@ input[type="range"]::-webkit-slider-thumb {
   .rail-label { display: block; }
   .rail-garment-list {
     display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px;
-    overflow: visible; padding: 0; -webkit-mask-image: none; mask-image: none;
+    max-height: 165px; overflow-y: auto; padding: 0 2px 0 0; -webkit-mask-image: none; mask-image: none;
   }
   .rail-garment-card { width: 100%; flex: none; height: 46px; border-radius: 7px; }
-  .rail-fabric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 1px 2px 0; }
-  .fabric-pearl { width: 22px; height: 22px; }
+  .rail-fabric-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; padding: 1px 1px 0; }
+  .fabric-pearl { width: 20px; height: 20px; }
   .rail-fx-grid { grid-template-columns: repeat(2, 1fr); }
   .rail-cam-grid { grid-template-columns: repeat(2, 1fr); }
   .rail-reopen {
