@@ -184,6 +184,8 @@ function showToast(msg, ms = 2400) {
 }
 
 const avatar = loadSavedAvatar();
+// Locked to classic faceless white porcelain mannequin
+avatar.headMode = 'blank'; avatar.skin = 'porcelain'; avatar.hair = 'none';
 const loadedFromShareHash = window.location.hash.includes('avatar=');
 if (avatar.garmentId) state.garmentId = avatar.garmentId;
 if (avatar.fabricId && fabricLib[avatar.fabricId]) state.fabricId = avatar.fabricId;
@@ -1261,10 +1263,10 @@ function syncAvatarUI() {
   document.querySelectorAll('#lipSwatches .swatch').forEach((b) => b.classList.toggle('active', b.dataset.lip === avatar.lip));
   const isSculpt = avatar.headMode === 'sculpt';
   const isVrm = avatar.headMode === 'vrm_head' || avatar.headMode === 'vrm_full';
-  document.getElementById('irisLipSection').classList.toggle('hidden', !isSculpt);
-  document.getElementById('faceSculptSection').classList.toggle('hidden', !isSculpt);
-  document.getElementById('hairSection').classList.toggle('hidden', isVrm);
-  document.getElementById('vrmControlsSection').classList.toggle('hidden', !isVrm);
+  document.getElementById('irisLipSection').classList.add('hidden');
+  document.getElementById('faceSculptSection').classList.add('hidden');
+  document.getElementById('hairSection').classList.add('hidden');
+  document.getElementById('vrmControlsSection').classList.add('hidden');
   document.querySelectorAll('#vrmExprButtons .chip').forEach((c) => c.classList.toggle('active', c.dataset.expr === vrmCtrl.expression));
   document.getElementById('btnVrmBlink').classList.toggle('active', vrmCtrl.autoBlink);
   document.getElementById('btnVrmTrack').classList.toggle('active', vrmCtrl.eyeTrack);
@@ -1337,6 +1339,7 @@ document.querySelectorAll('#avatarPresetButtons .btn').forEach((b) => {
 document.getElementById('btnRandomAvatar').addEventListener('click', async () => {
   const next = randomizeAvatar(avatar);
   Object.assign(avatar, next);
+  avatar.headMode = 'blank'; avatar.skin = 'porcelain'; avatar.hair = 'none';
   applyFaceMorphsAndEyes(); applySkinAndFaceVisuals(); applyAvatarBody(true);
   await setHairstyle(avatar.hair);
   syncAvatarUI();
