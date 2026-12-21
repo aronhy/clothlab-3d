@@ -7,7 +7,7 @@ import { GARMENT_PRESETS } from './garments.js?v=46';
 import { importCustomGarmentFile } from './cloth-importer.js?v=46';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=46';
-import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=49';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=50';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -164,8 +164,10 @@ function stepAndDrawFxOverlay(dt) {
   }
 }
 const isMobileViewport = () => window.innerWidth <= 768;
+const isTouchPrimary = () => window.matchMedia?.('(pointer: coarse)')?.matches || isMobileViewport();
+const isLandscapePhone = () => window.innerHeight <= 520;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.75 : 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchPrimary() ? 1.75 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -437,17 +439,67 @@ const CAMERA_PRESETS = {
 let activeCamKey = 'full';
 let camLerp = null;
 
+/**
+ * Detect W3C Dual-Screen / Foldable Viewport Segments (iPhone Duo / Fold / Surface Duo)
+ * and shift camera view offset so the 3D mannequin NEVER sits split across a physical hinge/crease!
+ */
+function applyFoldableViewOffset() {
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  const segs = window.viewport?.segments;
+  if (Array.isArray(segs) && segs.length === 2) {
+    const [a, b] = segs;
+    const isSideBySide = Math.abs(b.left - a.left) > Math.abs(b.top - a.top);
+    if (isSideBySide) {
+      // Shift 3D center into the right pane center (clear of hinge + left wardrobe rail)
+      const rightCenterX = b.left + b.width * 0.5;
+      const shiftX = (w * 0.5) - rightCenterX;
+      camera.setViewOffset(w, h, shiftX, 0, w, h);
+      return 'dual-horizontal';
+    }
+    // Tabletop / Flex mode: shift 3D center into the top pane above the horizontal fold
+    const topCenterY = a.top + a.height * 0.5;
+    const shiftY = (h * 0.5) - topCenterY;
+    camera.setViewOffset(w, h, 0, shiftY, w, h);
+    return 'dual-vertical';
+  }
+  camera.clearViewOffset();
+  return 'single';
+}
+
 function applyPortraitCameraFit(pos, tgt, key) {
+  const foldMode = applyFoldableViewOffset();
   const asp = camera.aspect || (window.innerWidth / Math.max(1, window.innerHeight));
-  if (asp >= 0.86) return;
-  // Pull camera slightly back on narrow portrait phones so arms, rings & skirt breathe cleanly above the bottom dock
-  const ratio = Math.min(1.42, 0.86 / Math.max(0.42, asp));
-  const distScale = key === 'full' ? (1.0 + (ratio - 1.0) * 0.62) : (1.0 + (ratio - 1.0) * 0.45);
+
+  if (foldMode === 'dual-horizontal') {
+    // Frame cleanly inside the right half-pane width
+    const offset = pos.clone().sub(tgt).multiplyScalar(1.18);
+    pos.copy(tgt).add(offset);
+    return;
+  }
+  if (foldMode === 'dual-vertical') {
+    // Frame cleanly inside the top half-pane height
+    const offset = pos.clone().sub(tgt).multiplyScalar(1.24);
+    pos.copy(tgt).add(offset);
+    return;
+  }
+  if (isLandscapePhone()) {
+    // Keep slight breathing room beside the compact left rail on phone landscape
+    const offset = pos.clone().sub(tgt).multiplyScalar(1.06);
+    pos.copy(tgt).add(offset);
+    return;
+  }
+  if (asp >= 0.92) return;
+  // Pull camera slightly back on narrow/short portrait phones & unfolded square inner displays
+  const ratio = Math.min(1.52, 0.90 / Math.max(0.40, asp));
+  const shortBonus = window.innerHeight < 740 ? Math.min(0.14, (740 - window.innerHeight) / 900) : 0;
+  const distScale = (key === 'full' ? (1.0 + (ratio - 1.0) * 0.62) : (1.0 + (ratio - 1.0) * 0.45)) + shortBonus;
   const offset = pos.clone().sub(tgt).multiplyScalar(distScale);
+  const dockShare = isMobileViewport() ? (130 / Math.max(480, window.innerHeight)) : 0;
   if (key === 'full' || key === 'back' || key === 'side') {
-    tgt.y -= 0.085;
+    tgt.y -= (0.045 + dockShare * 0.32);
   } else if (key === 'waist' || key === 'upper') {
-    tgt.y -= 0.04;
+    tgt.y -= (0.02 + dockShare * 0.14);
   }
   pos.copy(tgt).add(offset);
 }
@@ -1590,13 +1642,34 @@ function getCutWorldPoint(ndcX, ndcY, usePlaneFallback = true) {
   return null;
 }
 
-function getActiveRingHit(includeAll = false) {
+function getActiveRingHit(includeAll = false, generousTouch = false) {
   const viewingBack = camera.position.z < -0.25;
-  const hitMeshes = ringVisuals.filter((r) => (includeAll || r.active) && !(viewingBack && r.anchorBase.z > 0.04)).map((r) => r.hitMesh);
-  if (!hitMeshes.length) return null;
+  const eligible = ringVisuals.filter((r) => (includeAll || r.active) && !(viewingBack && r.anchorBase.z > 0.04));
+  if (!eligible.length) return null;
+  const hitMeshes = eligible.map((r) => r.hitMesh);
   raycaster.setFromCamera(pointerNDC, camera);
   const hits = raycaster.intersectObjects(hitMeshes, false);
-  return hits.length > 0 ? (ringVisuals.find((r) => r.id === hits[0].object.userData.ringId) || null) : null;
+  if (hits.length > 0) {
+    return ringVisuals.find((r) => r.id === hits[0].object.userData.ringId) || null;
+  }
+  // Screen-space finger-magnet fallback (38px tap radius on touch/foldable/mobile so golden rings never feel finicky!)
+  if (generousTouch || isTouchPrimary()) {
+    const w = window.innerWidth, h = window.innerHeight;
+    const tapX = (pointerNDC.x * 0.5 + 0.5) * w;
+    const tapY = (-pointerNDC.y * 0.5 + 0.5) * h;
+    const maxPx = generousTouch ? 38 : 28;
+    let best = null, bestD = maxPx;
+    for (const rv of eligible) {
+      tmpVec.copy(rv.curPos).project(camera);
+      if (tmpVec.z > 1) continue;
+      const sx = (tmpVec.x * 0.5 + 0.5) * w;
+      const sy = (-tmpVec.y * 0.5 + 0.5) * h;
+      const d = Math.hypot(sx - tapX, sy - tapY);
+      if (d < bestD) { bestD = d; best = rv; }
+    }
+    return best;
+  }
+  return null;
 }
 
 function getClothHit() {
@@ -1843,31 +1916,33 @@ function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = 
   }
 }
 
-function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
+function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0, isTouch = false) {
   audio.unlock(); fadeHint();
   pointerNDC.set(ndcX, ndcY); pointerDownPos = { x: clientX, y: clientY };
   handState.lastActiveTime = performance.now();
 
   if (state.mode === 'pin') {
-    const r = getActiveRingHit(true); if (r) { removeRingById(r.id); return true; }
+    const r = getActiveRingHit(true, isTouch); if (r) { removeRingById(r.id); return true; }
     const ch = getClothHit(); if (ch) { addPinOnGarmentHit(ch); return true; }
     return false;
   }
   if (state.mode === 'untie') {
-    const r = getActiveRingHit(false);
+    const r = getActiveRingHit(false, isTouch);
     if (r) {
       controls.enabled = false; r.grabbed = true; audio.playGrab();
       dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), r.curPos);
       raycaster.setFromCamera(pointerNDC, camera); raycaster.ray.intersectPlane(dragPlane, dragStartWorld);
       activeRingDrag = { rv: r, startRingPos: r.curPos.clone(), pulledDist: 0 };
       if (r.ribbon) r.ribbon.pinnedTipTarget = r.curPos.clone();
-      handState.targetPos.copy(r.curPos); handState.targetPinch = 1.0;
+      if (!isTouch) { handState.targetPos.copy(r.curPos); handState.targetPinch = 1.0; }
+      else handState.visible = false;
       renderer.domElement.style.cursor = 'grabbing'; tooltip.classList.remove('show');
       return true;
     }
     const hh = getHipHit();
     if (hh) {
       triggerHipPat(hh.side, hh.point);
+      if (isTouch) handState.visible = false;
       return true;
     }
   }
@@ -1896,7 +1971,8 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
       raycaster.setFromCamera(pointerNDC, camera);
       raycaster.ray.intersectPlane(dragPlane, dragStartWorld);
       activeSquishDrag = { slot, startWorld: dragStartWorld.clone(), hitNormal: mh.normal.clone(), radius: mh.radius };
-      handState.targetPos.copy(mh.point); handState.targetPinch = 1.0;
+      if (!isTouch) { handState.targetPos.copy(mh.point); handState.targetPinch = 1.0; }
+      else handState.visible = false;
       squishHaloMat.color.setHex(0xf8c146);
       squishHaloTargetOp = 0.80;
       squishHaloPress = 0.45;
@@ -1910,10 +1986,13 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
   if (state.mode === 'cut') {
     let ch = getClothHit();
     if (!ch && activeGarment) {
-      // Allow starting a scissors swipe just outside a flared skirt hem (~26px tolerance)
-      for (const [ox, oy] of [[0.036, 0], [-0.036, 0], [0, 0.042], [0, -0.042]]) {
-        const probe = getCutWorldPoint(ndcX + ox, ndcY + oy, false);
-        if (probe && probe.onCloth) { ch = { point: probe.point }; break; }
+      // Wider swipe-start margin on touch/foldable/mobile (~28px) so slicing from just outside a skirt hem never spins the camera!
+      const rads = (isTouch || isTouchPrimary()) ? [0.055, 0.135] : [0.038];
+      outerProbe: for (const rad of rads) {
+        for (const [ox, oy] of [[rad, 0], [-rad, 0], [0, rad], [0, -rad], [rad * 0.72, rad * 0.72], [-rad * 0.72, rad * 0.72], [rad * 0.72, -rad * 0.72], [-rad * 0.72, -rad * 0.72]]) {
+          const probe = getCutWorldPoint(ndcX + ox, ndcY + oy, false);
+          if (probe && probe.onCloth) { ch = { point: probe.point }; break outerProbe; }
+        }
       }
     }
     const mh = !ch ? getMannequinHit() : null;
@@ -1945,13 +2024,15 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
       dragPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()).negate(), ch.point);
       ch.piece.setGrabPatch(ch.idx, ch.point, 0.10);
       activeClothDrag = { piece: ch.piece };
-      handState.targetPos.copy(ch.point); handState.targetPinch = 1.0;
+      if (!isTouch) { handState.targetPos.copy(ch.point); handState.targetPinch = 1.0; }
+      else handState.visible = false;
       renderer.domElement.style.cursor = 'grabbing';
       return true;
     }
     const hh = getHipHit();
     if (hh) {
       triggerHipPat(hh.side, hh.point);
+      if (isTouch) handState.visible = false;
       return true;
     }
   }
@@ -2036,20 +2117,23 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   if (state.webcamActive) return;
   if (e.pointerType === 'touch' && activeTouchPointers.size >= 2) return;
   const r = renderer.domElement.getBoundingClientRect();
-  const showTipCoords = e.pointerType === 'touch' ? [null, null] : [e.clientX, e.clientY];
-  const passX = (e.pointerType === 'touch' && activeCutStroke) ? e.clientX : showTipCoords[0];
-  const passY = (e.pointerType === 'touch' && activeCutStroke) ? e.clientY : showTipCoords[1];
+  const isTouch = e.pointerType === 'touch';
+  const passX = (isTouch && !activeCutStroke) ? null : e.clientX;
+  const passY = (isTouch && !activeCutStroke) ? null : e.clientY;
   handleMoveNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, passX, passY, false);
+  if (isTouch) handState.visible = false;
 });
-renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.pointerType === 'touch') {
+// Capture-phase pointerdown strictly runs BEFORE OrbitControls so touching a ring/squish/cut never jerks the camera!
+window.addEventListener('pointerdown', (e) => {
+  if (e.target !== renderer.domElement) return;
+  const isTouch = e.pointerType === 'touch';
+  if (isTouch) {
     activeTouchPointers.add(e.pointerId);
     if (activeTouchPointers.size >= 2) {
       cancelSingleFingerDragsForMultiTouch();
       return;
     }
     tooltip.classList.remove('show');
-    // Auto-collapse right drawer if user taps canvas on mobile
     if (isMobileViewport() && !panel.classList.contains('collapsed')) {
       panel.classList.add('collapsed');
       panelToggle.textContent = t('panelOpen');
@@ -2058,12 +2142,15 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   if (e.button === 2) {
     const r = renderer.domElement.getBoundingClientRect();
     pointerNDC.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
-    const hit = getActiveRingHit(true); if (hit) removeRingById(hit.id); return;
+    const hit = getActiveRingHit(true, false); if (hit) removeRingById(hit.id); return;
   }
-  if (e.pointerType !== 'touch' && e.button !== 0) return;
+  if (!isTouch && e.button !== 0) return;
   const r = renderer.domElement.getBoundingClientRect();
-  handleDownNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, e.clientX, e.clientY);
-});
+  const consumed = handleDownNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, e.clientX, e.clientY, isTouch);
+  if (consumed) {
+    e.stopImmediatePropagation();
+  }
+}, { capture: true });
 window.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'touch') activeTouchPointers.delete(e.pointerId);
   handleUp(e.clientX, e.clientY, false, e.pointerType === 'touch');
@@ -2275,6 +2362,16 @@ window.addEventListener('languagechange', () => {
   if (!hasSavedLangPreference()) applyLanguage(detectBrowserLang(), false);
 });
 
+function syncMobileContextualDock() {
+  const isCut = state.mode === 'cut';
+  const isSquish = state.mode === 'squish';
+  const hasUntied = ringVisuals.some((r) => !r.active);
+  const hasCuts = activeGarment ? activeGarment.pieces.some((p) => p.cutCount > 0) : false;
+  document.getElementById('dockCutActions').classList.toggle('hidden', !isCut);
+  document.getElementById('dockSquishFeels')?.classList.toggle('hidden', !isSquish);
+  document.getElementById('dockQuickReset')?.classList.toggle('hidden', isCut || isSquish || (!hasUntied && !hasCuts));
+}
+
 function syncUIButtons() {
   document.querySelectorAll('#garmentButtons .btn, #railGarments .rail-garment-card').forEach((b) => b.classList.toggle('active', b.dataset.garment === state.garmentId));
   document.querySelectorAll('#fabricButtons .chip, #railFabrics .fabric-pearl').forEach((c) => c.classList.toggle('active', c.dataset.fabric === state.fabricId));
@@ -2284,7 +2381,7 @@ function syncUIButtons() {
     const isAct = dm === state.mode || (dm === 'untie' && (state.mode === 'drag' || state.mode === 'pin' || state.mode === 'wind'));
     b.classList.toggle('active', isAct);
   });
-  document.getElementById('dockCutActions').classList.toggle('hidden', state.mode !== 'cut');
+  syncMobileContextualDock();
   document.getElementById('pinTools').classList.toggle('hidden', state.mode !== 'pin');
   document.getElementById('squishTools').classList.toggle('hidden', state.mode !== 'squish');
   document.getElementById('cutTools').classList.toggle('hidden', state.mode !== 'cut');
@@ -2471,14 +2568,16 @@ function undoLastCutStroke() {
   }
 }
 
-document.querySelectorAll('#squishFeelButtons .btn').forEach((b) => {
-  b.addEventListener('click', () => {
-    audio.unlock();
-    state.squishFeel = b.dataset.feel || 'natural';
-    document.querySelectorAll('#squishFeelButtons .btn').forEach((x) => x.classList.toggle('active', x === b));
-    audio.playClick(state.squishFeel === 'jelly' ? 0.92 : (state.squishFeel === 'firm' ? 1.18 : 1.04));
-  });
-});
+function selectSquishFeel(feelId) {
+  audio.unlock();
+  state.squishFeel = feelId || 'natural';
+  document.querySelectorAll('#squishFeelButtons .btn').forEach((x) => x.classList.toggle('active', x.dataset.feel === state.squishFeel));
+  document.querySelectorAll('#dockSquishFeels .dock-mini-btn').forEach((x) => x.classList.toggle('active', x.dataset.mfeel === state.squishFeel));
+  audio.playClick(state.squishFeel === 'jelly' ? 0.92 : (state.squishFeel === 'firm' ? 1.18 : 1.04));
+}
+document.querySelectorAll('#squishFeelButtons .btn').forEach((b) => b.addEventListener('click', () => selectSquishFeel(b.dataset.feel)));
+document.querySelectorAll('#dockSquishFeels .dock-mini-btn').forEach((b) => b.addEventListener('click', () => selectSquishFeel(b.dataset.mfeel)));
+document.getElementById('btnDockQuickReset')?.addEventListener('click', () => { audio.unlock(); resetAll(); });
 
 document.getElementById('btnReset').addEventListener('click', () => { audio.unlock(); resetAll(); });
 document.getElementById('btnUndoCut').addEventListener('click', undoLastCutStroke);
@@ -2758,6 +2857,7 @@ function updateStats() {
   document.getElementById('statVerts').textContent = verts;
   document.getElementById('statCons').textContent = cons;
   document.getElementById('statPins').textContent = `${activePins}/${ringVisuals.length}`;
+  syncMobileContextualDock();
 }
 
 async function init() {
@@ -2836,7 +2936,7 @@ function animate(now) {
     const wet = state.wetCloth;
     const bendComp = (0.016 * Math.pow(1.0 - Math.min(0.96, state.stiffness * 0.92), 2.1)) * fab.bendFactor * (wet ? 1.35 : 1.0);
     const params = {
-      substeps: isMobileViewport() ? 8 : 10,
+      substeps: isTouchPrimary() ? 8 : 10,
       gravity: state.gravity * (wet ? 1.26 : 1.0),
       airDrag: wet ? 0.22 : 0.11,
       frictionScale: wet ? 1.48 : 1.0,
@@ -2888,7 +2988,8 @@ function animate(now) {
       rv.ribbon.getTipVector(rv.curPos);
     }
     rv.group.position.copy(rv.curPos); rv.group.lookAt(camera.position);
-    rv.group.scale.setScalar(rv.grabbed ? 1.24 : rv.hovered ? 1.18 : pulse);
+    const mobileRingBoost = isTouchPrimary() ? 1.18 : 1.0;
+    rv.group.scale.setScalar((rv.grabbed ? 1.24 : rv.hovered ? 1.18 : pulse) * mobileRingBoost);
     const frontOccluded = (camera.position.z < -0.25 && rv.anchorBase.z > 0.04);
     rv.outerMat.opacity = frontOccluded ? 0.14 : 0.92;
     rv.innerMat.opacity = frontOccluded ? 0.14 : 1.0;
@@ -2918,20 +3019,26 @@ function animate(now) {
   if (fpsAccum >= 0.4) { document.getElementById('statFps').textContent = Math.round(fpsFrames / fpsAccum); fpsFrames = 0; fpsAccum = 0; }
 }
 
-let lastAspectPortrait = (window.innerWidth / Math.max(1, window.innerHeight)) < 0.86;
-window.addEventListener('resize', () => {
-  const asp = window.innerWidth / Math.max(1, window.innerHeight);
+let lastLayoutSig = `${window.innerWidth <= 768}-${window.innerHeight <= 520}-${(window.innerWidth / Math.max(1, window.innerHeight)) < 0.92}-${window.viewport?.segments?.length || 1}`;
+function handleViewportResize() {
+  const w = Math.max(1, window.innerWidth);
+  const h = Math.max(1, window.innerHeight);
+  const asp = w / h;
   camera.aspect = asp;
   camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.75 : 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouchPrimary() ? 1.75 : 2));
+  renderer.setSize(w, h);
   resizeFxOverlay();
-  const isPortraitNow = asp < 0.86;
-  if (isPortraitNow !== lastAspectPortrait) {
-    lastAspectPortrait = isPortraitNow;
+  applyFoldableViewOffset();
+  const nextSig = `${w <= 768}-${h <= 520}-${asp < 0.92}-${window.viewport?.segments?.length || 1}`;
+  if (nextSig !== lastLayoutSig) {
+    lastLayoutSig = nextSig;
     goToCamera(activeCamKey);
   }
-});
+}
+window.addEventListener('resize', handleViewportResize);
+window.addEventListener('orientationchange', () => setTimeout(handleViewportResize, 120));
+window.visualViewport?.addEventListener('resize', handleViewportResize);
 
 init();
 requestAnimationFrame(animate);

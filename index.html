@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=49" />
+  <link rel="stylesheet" href="./src/style.css?v=51" />
   <script type="importmap">
   {
     "imports": {
@@ -89,6 +89,20 @@
           <path d="M21 3v5h-5"></path>
         </svg>
         <span data-i18n="dockHeal">复原</span>
+      </button>
+    </div>
+    <div class="dock-mobile-sub hidden" id="dockSquishFeels">
+      <button class="dock-mini-btn active" data-mfeel="natural" data-i18n="mFeelNatural">软弹</button>
+      <button class="dock-mini-btn" data-mfeel="jelly" data-i18n="mFeelJelly">果冻</button>
+      <button class="dock-mini-btn" data-mfeel="firm" data-i18n="mFeelFirm">紧致</button>
+    </div>
+    <div class="dock-mobile-sub hidden" id="dockQuickReset">
+      <button class="dock-mini-btn accent" id="btnDockQuickReset" title="全部复原">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+          <path d="M21 3v5h-5"></path>
+        </svg>
+        <span data-i18n="dockResetAll">一键复原</span>
       </button>
     </div>
   </div>
@@ -519,7 +533,7 @@
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=49"></script>
+  <script type="module" src="./src/main.js?v=51"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

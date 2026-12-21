@@ -59,7 +59,7 @@ html, body {
 .swatch.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(248, 193, 70, 0.35); transform: scale(1.1); }
 
 .tool-dock {
-  position: fixed; top: 16px; left: 18px; z-index: 30;
+  position: fixed; top: max(16px, env(safe-area-inset-top)); left: max(18px, env(safe-area-inset-left)); z-index: 30;
   display: flex; align-items: center; gap: 5px;
   padding: 4px; border-radius: 12px;
   border: 1px solid var(--glass-border); background: var(--glass-bg);
@@ -81,6 +81,7 @@ html, body {
 }
 .dock-btn svg { flex-shrink: 0; }
 .dock-cut-actions { display: inline-flex; align-items: center; gap: 4px; }
+.dock-mobile-sub { display: none; }
 .dock-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.16); margin: 0 2px; }
 .dock-mini-btn {
   display: inline-flex; align-items: center; gap: 4px;
@@ -114,8 +115,8 @@ html, body {
 .rail-reopen:hover { background: rgba(38, 48, 58, 0.84); border-color: rgba(255, 255, 255, 0.28); }
 
 .studio-rail {
-  position: fixed; top: 64px; left: 18px; z-index: 25;
-  width: 170px; max-height: calc(100vh - 82px); overflow-y: auto;
+  position: fixed; top: calc(48px + max(16px, env(safe-area-inset-top))); left: max(18px, env(safe-area-inset-left)); z-index: 25;
+  width: 170px; max-height: calc(100dvh - 82px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto;
   padding: 8px 9px; border-radius: 14px;
   background: rgba(22, 29, 36, 0.62); border: 1px solid var(--glass-border);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
@@ -234,7 +235,7 @@ html, body {
 .rail-snap-btn:hover { background: rgba(94, 242, 194, 0.28); border-color: rgba(94, 242, 194, 0.82); }
 
 .top-actions {
-  position: fixed; top: 16px; right: 18px; z-index: 30;
+  position: fixed; top: max(16px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); z-index: 30;
   display: flex; align-items: center; gap: 8px;
 }
 .audio-quick-btn {
@@ -370,13 +371,19 @@ input[type="range"]::-webkit-slider-thumb {
     height: 32px; padding: 0 8px; gap: 4px; font-size: 11px;
   }
   .dock-btn svg { width: 15px; height: 15px; }
-  /* Drop Scissors Undo/Restore cleanly right underneath toolDock so top-left NEVER collides with top-right! */
-  .dock-cut-actions {
+  /* Drop contextual mobile sub-pills cleanly right underneath toolDock so top-left NEVER collides with top-right! */
+  .dock-cut-actions,
+  .dock-mobile-sub {
+    display: inline-flex; align-items: center; gap: 4px;
     position: absolute; top: calc(100% + 6px); left: 0; z-index: 29;
     padding: 3px 4px; border-radius: 10px;
     border: 1px solid var(--glass-border); background: var(--glass-bg);
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  }
+  .dock-mini-btn.active {
+    background: var(--accent-soft); border-color: rgba(248, 193, 70, 0.68);
+    color: #ffe8ad; font-weight: 600;
   }
   .dock-sep { display: none; }
   .dock-mini-btn { height: 28px; padding: 0 9px; font-size: 11px; }
@@ -437,12 +444,14 @@ input[type="range"]::-webkit-slider-thumb {
   }
   .rail-label { display: none; }
 
-  /* Horizontal swipeable lookbook card strip under thumb */
+  /* Horizontal swipeable lookbook card strip under thumb (with subtle right-edge fade hinting more cards) */
   .rail-garment-list {
     display: flex; flex-direction: row; gap: 6px;
     overflow-x: auto; overflow-y: hidden;
     -webkit-overflow-scrolling: touch; scrollbar-width: none;
-    padding: 1px 1px 2px;
+    padding: 1px 16px 2px 1px;
+    -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 16px), transparent 100%);
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 16px), transparent 100%);
   }
   .rail-garment-list::-webkit-scrollbar { display: none; }
   .rail-garment-card {
@@ -493,8 +502,115 @@ input[type="range"]::-webkit-slider-thumb {
   .cam-pip-body { width: 156px; height: 118px; }
 }
 
-@media (max-width: 390px) {
+@media (max-width: 430px) {
   .dock-btn { padding: 0 6.5px; font-size: 10.5px; gap: 3px; }
   .panel-toggle { padding: 0 8px; font-size: 11px; }
   .fabric-pearl { width: 29px; height: 29px; }
+}
+
+/* Ultra-narrow foldable cover screen (e.g. closed iPhone Duo / Fold outer screen <= 355px) */
+@media (max-width: 355px) {
+  .dock-btn span { display: none; }
+  .dock-btn { padding: 0 9px; }
+  .panel-toggle { padding: 0 7px; font-size: 10.5px; }
+  .fabric-pearl { width: 26px; height: 26px; }
+  .rail-garment-card { flex: 0 0 60px; width: 60px; height: 58px; }
+}
+
+/* Touch-first unfolded inner screens & tablets (> 768px without physical keyboard: show floating Reset & Squish Feel sub-pills) */
+@media (min-width: 769px) and (hover: none) and (pointer: coarse) {
+  .dock-mobile-sub {
+    display: inline-flex; align-items: center; gap: 4px;
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 29;
+    padding: 3px 4px; border-radius: 10px;
+    border: 1px solid var(--glass-border); background: var(--glass-bg);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  }
+  .dock-mini-btn.active {
+    background: var(--accent-soft); border-color: rgba(248, 193, 70, 0.68);
+    color: #ffe8ad; font-weight: 600;
+  }
+  .studio-rail {
+    top: calc(92px + env(safe-area-inset-top));
+    max-height: calc(100dvh - 108px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+}
+
+/* Mobile / iPhone Duo Landscape Mode (short viewport height <= 520px, respecting Dynamic Island left/right safe insets) */
+@media (max-height: 520px) {
+  .tool-dock {
+    top: max(8px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    padding: 3px;
+  }
+  .dock-btn { height: 28px; padding: 0 8px; font-size: 11px; }
+  .top-actions {
+    top: max(8px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+  }
+  .audio-quick-btn { width: 32px; height: 32px; }
+  .panel-toggle { height: 32px; padding: 0 10px; font-size: 11px; }
+  .studio-rail {
+    top: calc(46px + env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: auto; bottom: auto;
+    width: 158px;
+    max-height: calc(100dvh - 56px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow-y: auto; padding: 7px 8px; border-radius: 12px;
+  }
+  .studio-rail.collapsed { transform: translateX(-115%); }
+  .rail-head { display: flex; margin-bottom: 5px; padding-bottom: 4px; }
+  .mobile-rail-tabs { display: none; }
+  .rail-sec { display: block !important; margin-bottom: 6px; padding-bottom: 5px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+  .rail-sec:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+  .rail-label { display: block; }
+  .rail-garment-list {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px;
+    overflow: visible; padding: 0; -webkit-mask-image: none; mask-image: none;
+  }
+  .rail-garment-card { width: 100%; flex: none; height: 46px; border-radius: 7px; }
+  .rail-fabric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; padding: 1px 2px 0; }
+  .fabric-pearl { width: 22px; height: 22px; }
+  .rail-fx-grid { grid-template-columns: repeat(2, 1fr); }
+  .rail-cam-grid { grid-template-columns: repeat(2, 1fr); }
+  .rail-reopen {
+    top: calc(48px + env(safe-area-inset-top)); bottom: auto;
+    left: max(12px, env(safe-area-inset-left)); transform: none;
+  }
+  .rail-reopen svg { transform: none; }
+  .panel {
+    top: calc(46px + env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    max-height: calc(100dvh - 56px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+  .hint-bar { display: none; }
+}
+
+/* W3C Dual-Screen Side-by-Side Foldable (iPhone Duo / Fold / Surface Duo spanned across vertical hinge) */
+@media (horizontal-viewport-segments: 2) {
+  .tool-dock {
+    left: calc(env(viewport-segment-left 1 0) + 14px);
+  }
+  .studio-rail {
+    top: max(16px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left));
+    width: min(240px, calc(env(viewport-segment-width 0 0) - 28px));
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    bottom: auto; right: auto; overflow-y: auto;
+  }
+  .rail-garment-card { height: 64px; }
+}
+
+/* W3C Dual-Screen Tabletop / Flex Mode (folded horizontally: top screen = 3D stage, bottom screen = studio console) */
+@media (vertical-viewport-segments: 2) {
+  .studio-rail {
+    top: calc(env(viewport-segment-top 0 1) + 10px);
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: auto; max-height: none; overflow-y: auto;
+    border-radius: 16px;
+  }
+  .hint-bar { display: none; }
 }
