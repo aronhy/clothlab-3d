@@ -231,6 +231,56 @@ html, body {
   box-shadow: 0 0 0 2px rgba(248, 193, 70, 0.42), inset 0 2px 4px rgba(255, 255, 255, 0.28);
 }
 
+.rail-hosiery-box { padding-top: 2px; }
+.rail-hosiery-styles {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
+}
+.hos-style-btn {
+  padding: 3.5px 2px; border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.11); background: rgba(255, 255, 255, 0.045);
+  color: rgba(226, 234, 244, 0.84); font-size: 9.5px; font-weight: 500;
+  cursor: pointer; transition: all 0.14s ease; white-space: nowrap;
+}
+.hos-style-btn:hover { background: rgba(255, 255, 255, 0.11); color: #fff; }
+.hos-style-btn.active {
+  background: rgba(248, 193, 70, 0.20); border-color: rgba(248, 193, 70, 0.78);
+  color: #ffe9b0; font-weight: 600;
+}
+.rail-hosiery-opts {
+  margin-top: 5px; display: flex; flex-direction: column; gap: 4px;
+  padding: 5px 5px 4px; border-radius: 7px;
+  background: rgba(10, 15, 22, 0.42); border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.rail-hosiery-opts.hidden { display: none; }
+.rail-hosiery-colors {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; justify-items: center;
+}
+.hos-color-dot {
+  width: 17px; height: 17px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 1.5px solid rgba(255, 255, 255, 0.30);
+  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.22), inset 0 -1px 3px rgba(0, 0, 0, 0.42);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.hos-color-dot:hover { transform: scale(1.16); border-color: rgba(255, 255, 255, 0.78); }
+.hos-color-dot.active {
+  border-color: var(--accent); transform: scale(1.16);
+  box-shadow: 0 0 0 2px rgba(248, 193, 70, 0.45);
+}
+.rail-hosiery-finishes {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 2.5px;
+}
+.hos-fin-btn {
+  padding: 3px 1px; border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.10); background: rgba(255, 255, 255, 0.04);
+  color: rgba(215, 225, 238, 0.80); font-size: 8.6px; font-weight: 500;
+  cursor: pointer; transition: all 0.13s ease; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hos-fin-btn:hover { background: rgba(255, 255, 255, 0.11); color: #fff; }
+.hos-fin-btn.active {
+  background: rgba(110, 214, 255, 0.18); border-color: rgba(110, 214, 255, 0.72);
+  color: #daf6ff; font-weight: 600;
+}
+
 .rail-skin-row {
   display: grid; grid-template-columns: repeat(8, 1fr); gap: 2.5px;
   justify-items: center; align-items: center; padding: 1px 0 5px;
@@ -257,6 +307,20 @@ html, body {
 .rail-body-pill span { overflow: hidden; text-overflow: ellipsis; }
 .rail-body-pill svg { flex-shrink: 0; opacity: 0.85; }
 .rail-body-pill:hover { background: rgba(248, 193, 70, 0.20); border-color: rgba(248, 193, 70, 0.65); }
+
+.rail-pose-box { padding-top: 1px; }
+.rail-pose-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.pose-chip {
+  padding: 3.5px 2px; border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.11); background: rgba(255, 255, 255, 0.045);
+  color: rgba(226, 234, 244, 0.85); font-size: 9.4px; font-weight: 500;
+  cursor: pointer; transition: all 0.14s ease; white-space: nowrap;
+}
+.pose-chip:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.pose-chip.active {
+  background: rgba(248, 193, 70, 0.20); border-color: rgba(248, 193, 70, 0.82);
+  color: #ffe9b0; font-weight: 600;
+}
 
 .model-toggle {
   border-color: rgba(248, 193, 70, 0.42); color: #ffe8ad;

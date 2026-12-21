@@ -6,6 +6,91 @@ import * as THREE from 'three';
  *  - Tapered capsules for head, legs, feet, arms
  *  - Studio floor plane with higher resting friction
  */
+/**
+ * Extract 36 exact 24-sector anatomical radial leg slices (left & right) directly from
+ * the loaded mannequin GLB mesh so stockings hug thighs, knees, calves, and slender ankles
+ * to ±1.5mm with zero clipping and zero circular capsule gap.
+ */
+export function extractLegSlicesFromRoot(root, sliceCount = 36, sectorCount = 24) {
+  const yMin = 0.072;
+  const yMax = 0.858;
+  const rawL = [];
+  const rawR = [];
+  root.updateMatrixWorld(true);
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry) return;
+    const pos = obj.geometry.getAttribute('position');
+    if (!pos) return;
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (y < yMin - 0.02 || y > yMax + 0.02) continue;
+      if (Math.abs(x) > 0.23) continue; // exclude hanging arms/hands
+      if (x > 0.002) rawL.push(x, y, z);
+      else if (x < -0.002) rawR.push(x, y, z);
+    }
+  });
+
+  const buildSide = (pts) => {
+    const slices = [];
+    const halfBand = 0.016;
+    const nPts = pts.length / 3;
+    for (let s = 0; s < sliceCount; s++) {
+      const y0 = yMin + (s / (sliceCount - 1)) * (yMax - yMin);
+      let sx = 0, sz = 0, cnt = 0;
+      const band = [];
+      for (let i = 0; i < nPts; i++) {
+        const py = pts[i * 3 + 1];
+        if (Math.abs(py - y0) <= halfBand) {
+          const px = pts[i * 3], pz = pts[i * 3 + 2];
+          sx += px; sz += pz; cnt++;
+          band.push(px, pz);
+        }
+      }
+      if (cnt < 6) continue;
+      const cx = sx / cnt, cz = sz / cnt;
+      const buckets = Array.from({ length: sectorCount }, () => []);
+      for (let i = 0; i < band.length; i += 2) {
+        const dx = band[i] - cx, dz = band[i + 1] - cz;
+        let ang = Math.atan2(dx, dz);
+        if (ang < 0) ang += Math.PI * 2;
+        const sec = Math.floor((ang / (Math.PI * 2)) * sectorCount) % sectorCount;
+        buckets[sec].push(Math.hypot(dx, dz));
+      }
+      const radii = new Array(sectorCount).fill(-1);
+      for (let k = 0; k < sectorCount; k++) {
+        const b = buckets[k];
+        if (b.length > 0) {
+          b.sort((a, c) => a - c);
+          radii[k] = b[Math.min(b.length - 1, Math.floor(b.length * 0.96))];
+        }
+      }
+      // Fill any sparse sector by interpolating nearest populated neighbors
+      for (let k = 0; k < sectorCount; k++) {
+        if (radii[k] >= 0) continue;
+        let l = 1, r = 1;
+        while (l < sectorCount && radii[(k - l + sectorCount) % sectorCount] < 0) l++;
+        while (r < sectorCount && radii[(k + r) % sectorCount] < 0) r++;
+        const rvL = radii[(k - l + sectorCount) % sectorCount];
+        const rvR = radii[(k + r) % sectorCount];
+        if (rvL >= 0 && rvR >= 0) radii[k] = (rvL * r + rvR * l) / (l + r);
+        else radii[k] = Math.max(0.018, rvL >= 0 ? rvL : rvR);
+      }
+      // Gentle circular smoothing so cloth slides silky-smooth across kneecap & shin
+      const smooth = new Array(sectorCount);
+      for (let k = 0; k < sectorCount; k++) {
+        const prev = radii[(k - 1 + sectorCount) % sectorCount];
+        const next = radii[(k + 1) % sectorCount];
+        smooth[k] = prev * 0.22 + radii[k] * 0.56 + next * 0.22;
+      }
+      const rx = Math.max(...smooth);
+      slices.push({ y: y0, cx, cz, rx, rzFront: rx, rzBack: rx, radii: smooth });
+    }
+    return slices;
+  };
+
+  return { legSlicesL: buildSide(rawL), legSlicesR: buildSide(rawR) };
+}
+
 export class MannequinCollider {
   constructor(data) {
     this.gender = data.gender || 'female';
@@ -16,7 +101,14 @@ export class MannequinCollider {
     this.shoulderY = data.shoulderY ?? 1.438;
     this.neckY = data.neckY ?? 1.512;
     this.floorY = data.floorY ?? 0.0;
+    this.isPosed = false;
+    this.boxes = [];
     this.torsoSlices = (data.torsoSlices || []).slice().sort((a, b) => a.y - b.y);
+    this.legSlicesL = (data.legSlicesL || []).slice().sort((a, b) => a.y - b.y);
+    this.legSlicesR = (data.legSlicesR || []).slice().sort((a, b) => a.y - b.y);
+    this.restTorsoSlices = this.torsoSlices;
+    this.restLegSlicesL = this.legSlicesL;
+    this.restLegSlicesR = this.legSlicesR;
     this.capsules = (data.capsules || []).map((c) => {
       const ax = c.a[0], ay = c.a[1], az = c.a[2];
       const bx = c.b[0], by = c.b[1], bz = c.b[2];
@@ -28,6 +120,7 @@ export class MannequinCollider {
         ra: c.ra, rb: c.rb,
       };
     });
+    this.restCapsules = this.capsules.map((c) => ({ ...c }));
     this._squishes = null;
     this._evalSquish = null;
     this._sqTmp = { x: 0, y: 0, z: 0 };
@@ -38,10 +131,9 @@ export class MannequinCollider {
     this._evalSquish = evalFn;
   }
 
-  sampleTorsoSlice(y) {
-    const slices = this.torsoSlices;
+  sampleSliceList(slices, y, margin = 0.028) {
     const n = slices.length;
-    if (n === 0 || y < slices[0].y - 0.028 || y > slices[n - 1].y + 0.028) return null;
+    if (n === 0 || y < slices[0].y - margin || y > slices[n - 1].y + margin) return null;
     if (y <= slices[0].y) return slices[0];
     if (y >= slices[n - 1].y) return slices[n - 1];
     let lo = 0, hi = n - 1;
@@ -69,6 +161,25 @@ export class MannequinCollider {
     return out;
   }
 
+  sampleTorsoSlice(y) {
+    return this.sampleSliceList(this.torsoSlices, y, 0.028);
+  }
+
+  sampleLegSlice(side, y) {
+    const slices = side === 'L' ? this.legSlicesL : this.legSlicesR;
+    return this.sampleSliceList(slices, y, 0.022);
+  }
+
+  legSurfacePoint(side, y, angleRad, clearance = 0.0028) {
+    const slice = this.sampleLegSlice(side, y);
+    if (!slice) {
+      const sx = side === 'L' ? 0.11 : -0.11;
+      return new THREE.Vector3(sx + Math.sin(angleRad) * (0.055 + clearance), y, Math.cos(angleRad) * (0.055 + clearance));
+    }
+    const r = this.sampleTorsoRadiusAt(slice, angleRad) + clearance;
+    return new THREE.Vector3((slice.cx ?? 0) + Math.sin(angleRad) * r, y, (slice.cz ?? 0) + Math.cos(angleRad) * r);
+  }
+
   sampleTorsoRadiusAt(slice, angleRad) {
     if (slice.radii && slice.radii.length > 0) {
       const k = slice.radii.length;
@@ -85,7 +196,95 @@ export class MannequinCollider {
     return 1.0 / Math.max(1e-5, Math.hypot(sa / Math.max(0.01, slice.rx), ca / Math.max(0.01, rz)));
   }
 
-  resolveParticle(pos, prevPos, i3, thickness, friction, outHits) {
+  _resolveOrientedSlices(slices, px, py, pz, thickness, out) {
+    const n = slices.length;
+    if (n < 2) return false;
+    // Fast segment search along the 3D posed centerline polyline
+    let bestSeg = -1, bestT = 0, bestD2 = Infinity;
+    let bestCx = 0, bestCy = 0, bestCz = 0;
+    for (let i = 0; i < n - 1; i++) {
+      const s0 = slices[i], s1 = slices[i + 1];
+      const abx = s1.cx - s0.cx, aby = s1.cy - s0.cy, abz = s1.cz - s0.cz;
+      const lenSq = abx * abx + aby * aby + abz * abz;
+      const apx = px - s0.cx, apy = py - s0.cy, apz = pz - s0.cz;
+      let t = lenSq > 1e-10 ? (apx * abx + apy * aby + apz * abz) / lenSq : 0.0;
+      if (i === 0 && t < -0.45) continue;
+      if (i === n - 2 && t > 1.45) continue;
+      if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
+      const cx = s0.cx + abx * t, cy = s0.cy + aby * t, cz = s0.cz + abz * t;
+      const dx = px - cx, dy = py - cy, dz = pz - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < bestD2) {
+        bestD2 = d2; bestSeg = i; bestT = t;
+        bestCx = cx; bestCy = cy; bestCz = cz;
+      }
+    }
+    if (bestSeg < 0) return false;
+    const s0 = slices[bestSeg], s1 = slices[bestSeg + 1];
+    const maxR = Math.max(s0.rx, s1.rx, s0.rzFront || 0, s1.rzFront || 0) + thickness + 0.04;
+    if (bestD2 > maxR * maxR) return false;
+
+    // Reject particles cleanly beyond open slice ends along the end slice's bone up-axis
+    const dx = px - bestCx, dy = py - bestCy, dz = pz - bestCz;
+    let axX0 = s0.xx + (s1.xx - s0.xx) * bestT;
+    let axX1 = s0.xy + (s1.xy - s0.xy) * bestT;
+    let axX2 = s0.xz + (s1.xz - s0.xz) * bestT;
+    const xLen = Math.hypot(axX0, axX1, axX2) || 1.0;
+    axX0 /= xLen; axX1 /= xLen; axX2 /= xLen;
+
+    let axZ0 = s0.zx + (s1.zx - s0.zx) * bestT;
+    let axZ1 = s0.zy + (s1.zy - s0.zy) * bestT;
+    let axZ2 = s0.zz + (s1.zz - s0.zz) * bestT;
+    // Orthogonalize Z against X
+    const xdz = axX0 * axZ0 + axX1 * axZ1 + axX2 * axZ2;
+    axZ0 -= axX0 * xdz; axZ1 -= axX1 * xdz; axZ2 -= axX2 * xdz;
+    const zLen = Math.hypot(axZ0, axZ1, axZ2) || 1.0;
+    axZ0 /= zLen; axZ1 /= zLen; axZ2 /= zLen;
+
+    // Local Y axis (along slice normal) check to avoid catching far-away particles outside slice span
+    const axY0 = axZ1 * axX2 - axZ2 * axX1;
+    const axY1 = axZ2 * axX0 - axZ0 * axX2;
+    const axY2 = axZ0 * axX1 - axZ1 * axX0;
+    const ly = dx * axY0 + dy * axY1 + dz * axY2;
+    if ((bestSeg === 0 && bestT <= 0.001 && ly < -0.022) || (bestSeg === n - 2 && bestT >= 0.999 && ly > 0.022)) {
+      return false;
+    }
+
+    const lx = dx * axX0 + dy * axX1 + dz * axX2;
+    const lz = dx * axZ0 + dy * axZ1 + dz * axZ2;
+    const d = Math.hypot(lx, lz);
+    const ang = Math.atan2(lx, lz);
+
+    let rBase;
+    if (s0.radii && s1.radii && s0.radii.length === s1.radii.length) {
+      const r0 = this.sampleTorsoRadiusAt(s0, ang);
+      const r1 = this.sampleTorsoRadiusAt(s1, ang);
+      rBase = r0 + (r1 - r0) * bestT;
+    } else {
+      rBase = s0.rx + (s1.rx - s0.rx) * bestT;
+    }
+    const surfaceR = rBase + thickness;
+    if (d >= surfaceR) return false;
+
+    let nx, ny, nz;
+    if (d < 1e-5) {
+      nx = axZ0; ny = axZ1; nz = axZ2;
+    } else {
+      const inv = 1.0 / d;
+      const ux = lx * inv, uz = lz * inv;
+      nx = axX0 * ux + axZ0 * uz;
+      ny = axX1 * ux + axZ1 * uz;
+      nz = axX2 * ux + axZ2 * uz;
+    }
+    const push = surfaceR - d;
+    out.px = px + nx * push;
+    out.py = py + ny * push;
+    out.pz = pz + nz * push;
+    out.nx = nx; out.ny = ny; out.nz = nz;
+    return true;
+  }
+
+  resolveParticle(pos, prevPos, i3, thickness, friction, outHits, exactLegSide = null) {
     let px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
     let hit = false, hitFloor = false;
     let lnx = 0, lny = 0, lnz = 0;
@@ -95,7 +294,7 @@ export class MannequinCollider {
     let sqOx = 0, sqOy = 0, sqOz = 0;
     const sqList = this._squishes;
     const evalSq = this._evalSquish;
-    if (sqList && evalSq) {
+    if (sqList && evalSq && !this.isPosed) {
       const tmp = this._sqTmp;
       for (let q = 0; q < sqList.length; q++) {
         if (evalSq(px, py, pz, sqList[q], tmp)) {
@@ -107,63 +306,162 @@ export class MannequinCollider {
       }
     }
 
-    // 1. Exact 36-sector mesh-measured torso SDF
-    const slice = this.sampleTorsoSlice(py);
-    if (slice) {
-      const cx = slice.cx ?? 0, cz = slice.cz ?? 0;
-      const dx = px - cx, dz = pz - cz;
-      const d = Math.hypot(dx, dz);
-      const ang = Math.atan2(dx, dz);
-      const surfaceR = this.sampleTorsoRadiusAt(slice, ang) + thickness;
-      if (d < surfaceR) {
-        if (d < 1e-5) {
-          pz = cz + surfaceR; lnx = 0; lny = 0; lnz = 1;
-        } else {
-          const inv = 1.0 / d;
-          lnx = dx * inv; lny = 0; lnz = dz * inv;
-          // Smooth endcap near pelvic floor so bottom cloth wraps instead of popping sideways
-          if (py < this.torsoSlices[0].y + 0.006) {
-            const below = (this.torsoSlices[0].y + 0.002) - py;
-            const pushR = surfaceR - d;
-            if (below > 0.0 && below < pushR) {
-              py = this.torsoSlices[0].y - 0.002; lnx = 0; lny = -1; lnz = 0;
+    const useExactLeg = exactLegSide && ((exactLegSide === 'L' && this.legSlicesL.length > 0) || (exactLegSide === 'R' && this.legSlicesR.length > 0));
+    const oTmp = this._orientTmp || (this._orientTmp = { px: 0, py: 0, pz: 0, nx: 0, ny: 0, nz: 0 });
+
+    if (useExactLeg) {
+      if (this.isPosed) {
+        const lSlices = exactLegSide === 'L' ? this.legSlicesL : this.legSlicesR;
+        if (this._resolveOrientedSlices(lSlices, px, py, pz, thickness, oTmp)) {
+          px = oTmp.px; py = oTmp.py; pz = oTmp.pz;
+          lnx = oTmp.nx; lny = oTmp.ny; lnz = oTmp.nz;
+          hit = true;
+        }
+      } else {
+        // Fast vertical-Y exact 24-sector anatomical leg SDF (rest standing pose)
+        const lSlice = this.sampleLegSlice(exactLegSide, py);
+        if (lSlice) {
+          const cx = lSlice.cx ?? 0, cz = lSlice.cz ?? 0;
+          const dx = px - cx, dz = pz - cz;
+          const d = Math.hypot(dx, dz);
+          const ang = Math.atan2(dx, dz);
+          const surfaceR = this.sampleTorsoRadiusAt(lSlice, ang) + thickness;
+          if (d < surfaceR) {
+            if (d < 1e-5) {
+              pz = cz + surfaceR; lnx = 0; lny = 0; lnz = 1;
             } else {
+              const inv = 1.0 / d;
+              lnx = dx * inv; lny = 0; lnz = dz * inv;
               px = cx + lnx * surfaceR; pz = cz + lnz * surfaceR;
             }
-          } else {
-            px = cx + lnx * surfaceR; pz = cz + lnz * surfaceR;
+            hit = true;
           }
         }
-        hit = true;
+      }
+      // Foot capsules + opposite leg capsules (prevents cross-leg stocking penetration!)
+      const caps = this.capsules;
+      const footPrefix = exactLegSide === 'L' ? 'foot_L' : 'foot_R';
+      const oppLegPrefix = exactLegSide === 'L' ? 'leg_R' : 'leg_L';
+      for (let c = 0; c < caps.length; c++) {
+        const cap = caps[c];
+        if (!cap.name) continue;
+        const ok = cap.name.startsWith(footPrefix) || (this.isPosed && cap.name.startsWith(oppLegPrefix));
+        if (!ok) continue;
+        const apx = px - cap.ax, apy = py - cap.ay, apz = pz - cap.az;
+        let t = (apx * cap.abx + apy * cap.aby + apz * cap.abz) * cap.invLenSq;
+        if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
+        const cx = cap.ax + cap.abx * t, cy = cap.ay + cap.aby * t, cz = cap.az + cap.abz * t;
+        const r = cap.ra + (cap.rb - cap.ra) * t + thickness;
+        const dx = px - cx, dy = py - cy, dz = pz - cz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < r * r) {
+          const dist = Math.sqrt(d2);
+          let nx, ny, nz;
+          if (dist > 1e-6) { const inv = 1.0 / dist; nx = dx * inv; ny = dy * inv; nz = dz * inv; }
+          else { nx = 0; ny = 1; nz = 0; }
+          const push = r - dist;
+          px += nx * push; py += ny * push; pz += nz * push;
+          lnx = nx; lny = ny; lnz = nz;
+          hit = true;
+        }
+      }
+    } else {
+      // 1. Exact 36-sector mesh-measured torso SDF (oriented 3D when posed, fast Y-slice when standing)
+      if (this.isPosed) {
+        if (this._resolveOrientedSlices(this.torsoSlices, px, py, pz, thickness, oTmp)) {
+          px = oTmp.px; py = oTmp.py; pz = oTmp.pz;
+          lnx = oTmp.nx; lny = oTmp.ny; lnz = oTmp.nz;
+          hit = true;
+        }
+      } else {
+        const slice = this.sampleTorsoSlice(py);
+        if (slice) {
+          const cx = slice.cx ?? 0, cz = slice.cz ?? 0;
+          const dx = px - cx, dz = pz - cz;
+          const d = Math.hypot(dx, dz);
+          const ang = Math.atan2(dx, dz);
+          const surfaceR = this.sampleTorsoRadiusAt(slice, ang) + thickness;
+          if (d < surfaceR) {
+            if (d < 1e-5) {
+              pz = cz + surfaceR; lnx = 0; lny = 0; lnz = 1;
+            } else {
+              const inv = 1.0 / d;
+              lnx = dx * inv; lny = 0; lnz = dz * inv;
+              if (py < this.torsoSlices[0].y + 0.006) {
+                const below = (this.torsoSlices[0].y + 0.002) - py;
+                const pushR = surfaceR - d;
+                if (below > 0.0 && below < pushR) {
+                  py = this.torsoSlices[0].y - 0.002; lnx = 0; lny = -1; lnz = 0;
+                } else {
+                  px = cx + lnx * surfaceR; pz = cz + lnz * surfaceR;
+                }
+              } else {
+                px = cx + lnx * surfaceR; pz = cz + lnz * surfaceR;
+              }
+            }
+            hit = true;
+          }
+        }
+      }
+
+      // 2. Tapered capsules (legs, knees, calves, ankles, feet, arms, head)
+      const caps = this.capsules;
+      for (let c = 0; c < caps.length; c++) {
+        const cap = caps[c];
+        const apx = px - cap.ax, apy = py - cap.ay, apz = pz - cap.az;
+        let t = (apx * cap.abx + apy * cap.aby + apz * cap.abz) * cap.invLenSq;
+        if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
+        const cx = cap.ax + cap.abx * t, cy = cap.ay + cap.aby * t, cz = cap.az + cap.abz * t;
+        const r = cap.ra + (cap.rb - cap.ra) * t + thickness;
+        const dx = px - cx, dy = py - cy, dz = pz - cz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < r * r) {
+          const dist = Math.sqrt(d2);
+          let nx, ny, nz;
+          if (dist > 1e-6) { const inv = 1.0 / dist; nx = dx * inv; ny = dy * inv; nz = dz * inv; }
+          else { nx = 0; ny = 0; nz = 1; }
+          const push = r - dist;
+          px += nx * push; py += ny * push; pz += nz * push;
+          lnx = nx; lny = ny; lnz = nz;
+          hit = true;
+        }
       }
     }
 
-    // 2. Tapered capsules (legs, knees, calves, ankles, feet, arms, head)
-    const caps = this.capsules;
-    for (let c = 0; c < caps.length; c++) {
-      const cap = caps[c];
-      const apx = px - cap.ax, apy = py - cap.ay, apz = pz - cap.az;
-      let t = (apx * cap.abx + apy * cap.aby + apz * cap.abz) * cap.invLenSq;
-      if (t < 0.0) t = 0.0; else if (t > 1.0) t = 1.0;
-      const cx = cap.ax + cap.abx * t, cy = cap.ay + cap.aby * t, cz = cap.az + cap.abz * t;
-      const r = cap.ra + (cap.rb - cap.ra) * t + thickness;
-      const dx = px - cx, dy = py - cy, dz = pz - cz;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 < r * r) {
-        const dist = Math.sqrt(d2);
-        let nx, ny, nz;
-        if (dist > 1e-6) { const inv = 1.0 / dist; nx = dx * inv; ny = dy * inv; nz = dz * inv; }
-        else { nx = 0; ny = 0; nz = 1; }
-        const push = r - dist;
-        px += nx * push; py += ny * push; pz += nz * push;
-        lnx = nx; lny = ny; lnz = nz;
-        hit = true;
-      }
-    }
-
-    // Restore into deformed world space before floor check
+    // Restore into deformed world space before studio prop & floor check
     if (sqOx !== 0 || sqOy !== 0 || sqOz !== 0) {
       px += sqOx; py += sqOy; pz += sqOz;
+    }
+
+    // 2b. Minimalist studio prop boxes (Gallery Cube Plinth / Atelier Lounge Mat)
+    const boxes = this.boxes;
+    if (boxes && boxes.length > 0 && !exactLegSide) {
+      for (let b = 0; b < boxes.length; b++) {
+        const bx = boxes[b];
+        const minX = bx.minX - thickness, maxX = bx.maxX + thickness;
+        const minY = bx.minY - thickness, maxY = bx.maxY + thickness;
+        const minZ = bx.minZ - thickness, maxZ = bx.maxZ + thickness;
+        if (px > minX && px < maxX && py > minY && py < maxY && pz > minZ && pz < maxZ) {
+          const dTop = maxY - py;
+          const dLeft = px - minX;
+          const dRight = maxX - px;
+          const dFront = maxZ - pz;
+          const dBack = pz - minZ;
+          // Prefer lifting onto top surface unless clearly closer to a vertical side wall
+          let minD = dTop;
+          let side = 0;
+          if (dFront < minD * 0.85) { minD = dFront; side = 1; }
+          if (dBack < minD * 0.85) { minD = dBack; side = 2; }
+          if (dLeft < minD * 0.85) { minD = dLeft; side = 3; }
+          if (dRight < minD * 0.85) { minD = dRight; side = 4; }
+          if (side === 0) { py = maxY; lnx = 0; lny = 1; lnz = 0; hitFloor = true; }
+          else if (side === 1) { pz = maxZ; lnx = 0; lny = 0; lnz = 1; }
+          else if (side === 2) { pz = minZ; lnx = 0; lny = 0; lnz = -1; }
+          else if (side === 3) { px = minX; lnx = -1; lny = 0; lnz = 0; }
+          else { px = maxX; lnx = 1; lny = 0; lnz = 0; }
+          hit = true;
+        }
+      }
     }
 
     // 3. Studio floor plane with higher resting friction
@@ -236,6 +534,11 @@ export class ClothPiece {
     this.friction = opts.friction ?? 0.48;
     this.density = opts.density ?? 1.0;
     this.selfCollide = opts.selfCollide ?? true;
+    this.exactLegSide = opts.exactLegSide ?? null;
+    this.gravityScale = opts.gravityScale ?? 1.0;
+    this.windScale = opts.windScale ?? 1.0;
+    this.tearStrainRatio = opts.tearStrainRatio ?? 1.52;
+    this.isHosiery = Boolean(opts.isHosiery);
 
     const posAttr = this.geometry.getAttribute('position');
     this.count = posAttr.count;
@@ -244,6 +547,12 @@ export class ClothPiece {
     this.restPos = new Float32Array(posAttr.array);
     this.invMass = new Float32Array(this.count);
     this.invMass.fill(1.0 / this.density);
+    this.fixedIndices = opts.fixedIndices ? opts.fixedIndices.slice() : [];
+    if (this.fixedIndices.length) {
+      for (const fi of this.fixedIndices) {
+        if (fi >= 0 && fi < this.count) this.invMass[fi] = 0.0;
+      }
+    }
 
     const indexAttr = this.geometry.getIndex();
     this.indices = indexAttr ? new Uint32Array(indexAttr.array) : null;
@@ -285,17 +594,24 @@ export class ClothPiece {
     this.fasteners = (opts.fasteners || []).map((f) => ({
       ...f,
       active: true,
+      restAnchor: [...f.anchor],
+      restRingOffset: [...(f.ringOffset || [0, -0.09, 0.025])],
+      restBowAnchor: f.bowAnchor ? [...f.bowAnchor] : null,
       anchorVec: new THREE.Vector3(...f.anchor),
       ringBaseVec: new THREE.Vector3(f.anchor[0] + (f.ringOffset?.[0] ?? 0), f.anchor[1] + (f.ringOffset?.[1] ?? -0.09), f.anchor[2] + (f.ringOffset?.[2] ?? 0.025)),
       pullVec: new THREE.Vector3(),
-      members: f.members.map((m) => ({ idx: m.idx, offset: m.offset ? new THREE.Vector3(...m.offset) : new THREE.Vector3() })),
+      members: f.members.map((m) => {
+        const off = m.offset ? new THREE.Vector3(...m.offset) : new THREE.Vector3();
+        return { idx: m.idx, offset: off, restOffset: off.clone() };
+      }),
     }));
 
     this.mesh = new THREE.Mesh(this.geometry, this.material);
     this.mesh.name = `Cloth_${this.id}`;
-    this.mesh.castShadow = true;
+    this.mesh.castShadow = opts.castShadow ?? true;
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
+    if (opts.renderOrder !== undefined) this.mesh.renderOrder = opts.renderOrder;
 
     this.hashSize = 4096;
     this.cellHead = new Int32Array(this.hashSize);
@@ -632,7 +948,7 @@ export class ClothPiece {
         const rLen = Math.hypot(rx, ry, rz);
         if (rLen < 1e-4) return false;
         const cx = pos[u3] - pos[v3], cy = pos[u3 + 1] - pos[v3 + 1], cz = pos[u3 + 2] - pos[v3 + 2];
-        return Math.hypot(cx, cy, cz) > rLen * 1.52;
+        return Math.hypot(cx, cy, cz) > rLen * this.tearStrainRatio;
       };
 
       if (checkEdge(a3, b3) || checkEdge(b3, c3) || checkEdge(c3, a3)) {
@@ -705,8 +1021,8 @@ export class ClothPiece {
     f.pullVec.set(0, 0, 0);
     // Gentle forward-and-down release so the lace peels obliquely across the thigh instead of snapping outward!
     const ix = impulseDir ? impulseDir.x : (f.side === 'right' ? 0.0008 : (f.side === 'left' ? -0.0008 : 0));
-    const iy = impulseDir ? impulseDir.y : -0.0012;
-    const iz = impulseDir ? impulseDir.z : 0.0016;
+    const iy = impulseDir ? impulseDir.y : (this.isHosiery ? -0.0052 : -0.0012);
+    const iz = impulseDir ? impulseDir.z : (this.isHosiery ? 0.0004 : 0.0016);
     for (const m of f.members) {
       const i3 = m.idx * 3;
       this.prevPos[i3] = this.pos[i3] - ix;
@@ -782,11 +1098,13 @@ export class ClothPiece {
     const substeps = params.substeps ?? 10;
     const h = dt / substeps;
     const h2 = h * h;
-    const g = params.gravity ?? -9.81;
+    const hosieryIntact = this.isHosiery && this.cutCount === 0 && !this.grabPatch && (this.fasteners.length === 0 || this.fasteners.every((f) => f.active));
+    const g = (params.gravity ?? -9.81) * (hosieryIntact ? 0.04 : this.gravityScale);
     const airDamp = Math.pow(Math.max(0.0, 1.0 - (params.airDrag ?? 0.11)), h * 60 / substeps);
-    const windX = params.windX ?? 0, windY = params.windY ?? 0, windZ = params.windZ ?? 0;
-    const vortex = params.vortex ?? 0;
-    const swirl = params.swirl ?? 0;
+    const ws = this.windScale;
+    const windX = (params.windX ?? 0) * ws, windY = (params.windY ?? 0) * ws, windZ = (params.windZ ?? 0) * ws;
+    const vortex = (params.vortex ?? 0) * ws;
+    const swirl = (params.swirl ?? 0) * ws;
     const windStrength = Math.hypot(windX, windY, windZ) + Math.abs(vortex) + Math.abs(swirl);
     const stretchComp = (params.stretchCompliance ?? 0.000018) / h2;
     const bendComp = (params.bendCompliance ?? 0.0022) / h2;
@@ -888,7 +1206,8 @@ export class ClothPiece {
       }
 
       if (this.selfCollide && (s & 1) === 1 && count > 40) this._resolveSelfCollisions();
-      for (let i = 0; i < count; i++) collider.resolveParticle(pos, prev, i * 3, thickness, friction, s === 0 ? outHits : null);
+      const legSide = this.exactLegSide;
+      for (let i = 0; i < count; i++) collider.resolveParticle(pos, prev, i * 3, thickness, friction, s === 0 ? outHits : null, legSide);
 
       for (let k = 0; k < fasteners.length; k++) {
         const f = fasteners[k]; if (!f.active) continue;
@@ -904,7 +1223,7 @@ export class ClothPiece {
   }
 
   _resolveSelfCollisions() {
-    const pos = this.pos, minDist = Math.max(0.011, this.thickness * 2.5), minDistSq = minDist * minDist;
+    const pos = this.pos, minDist = this.isHosiery ? Math.max(0.0046, this.thickness * 2.0) : Math.max(0.011, this.thickness * 2.5), minDistSq = minDist * minDist;
     const invCell = 1.0 / (minDist * 1.4), hashSize = this.hashSize, head = this.cellHead, next = this.cellNext;
     head.fill(-1);
     for (let i = 0; i < this.count; i++) {

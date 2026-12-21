@@ -14,7 +14,7 @@
  */
 
 import * as THREE from 'three';
-import { GLSL_DEFORM_FUNC, evalBodyDeformCPU, attachBodyDeformShader } from './character-creator.js?v=59';
+import { GLSL_DEFORM_FUNC, evalBodyDeformCPU, attachBodyDeformShader } from './character-creator.js?v=62';
 import { buildZipBlob } from './zip-writer.js?v=59';
 
 const DUMMY_WHITE_TEX = (() => {
@@ -56,10 +56,14 @@ function triggerDataUrlDownload(dataUrl, filename) {
 function createMannequinDepthMaterial(bodyUniforms, depthRangeUniforms) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
+      #include <common>
+      #include <skinning_pars_vertex>
       ${GLSL_DEFORM_FUNC}
       varying float vViewDepth;
       void main() {
+        #include <skinbase_vertex>
         vec3 transformed = clDeformPos(position);
+        #include <skinning_vertex>
         vec4 mvPos = modelViewMatrix * vec4(transformed, 1.0);
         vViewDepth = -mvPos.z;
         gl_Position = projectionMatrix * mvPos;
@@ -86,9 +90,12 @@ function createMannequinDepthMaterial(bodyUniforms, depthRangeUniforms) {
 function createMannequinNormalMaterial(bodyUniforms) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: /* glsl */ `
+      #include <common>
+      #include <skinning_pars_vertex>
       ${GLSL_DEFORM_FUNC}
       varying vec3 vViewNormal;
       void main() {
+        #include <skinbase_vertex>
         vec3 baseNrm = normalize(normal);
         vec3 refUp = abs(baseNrm.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
         vec3 t1 = normalize(cross(refUp, baseNrm));
@@ -99,8 +106,11 @@ function createMannequinNormalMaterial(bodyUniforms) {
         vec3 dp2 = clDeformPos(position + t2 * eps) - dp0;
         vec3 objectNormal = normalize(cross(dp1, dp2));
         if (dot(objectNormal, baseNrm) < 0.0) objectNormal = -objectNormal;
+        #include <skinnormal_vertex>
+        vec3 transformed = dp0;
+        #include <skinning_vertex>
         vViewNormal = normalize(normalMatrix * objectNormal);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(dp0, 1.0);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
@@ -276,38 +286,59 @@ export class CreatorPassExporter {
     let maxD = -Infinity;
 
     const mannequinRoot = getMannequinRoot();
+    const poseEngine = this.ctx.poseEngine || null;
     if (mannequinRoot && mannequinRoot.visible) {
       mannequinRoot.updateMatrixWorld(true);
-      mannequinRoot.traverse((obj) => {
-        if (!obj.isMesh || !obj.visible || !obj.geometry) return;
-        const pos = obj.geometry.getAttribute('position');
-        if (!pos) return;
-        const step = Math.max(1, Math.floor(pos.count / 900));
-        for (let i = 0; i < pos.count; i += step) {
-          evalBodyDeformCPU(pos.getX(i), pos.getY(i), pos.getZ(i), avatar, defOut);
-          tmp.set(defOut.x, defOut.y, defOut.z).applyMatrix4(obj.matrixWorld).applyMatrix4(viewMat);
-          const d = -tmp.z;
-          if (d > 0.05) {
-            if (d < minD) minD = d;
-            if (d > maxD) maxD = d;
+      const collider = this.ctx.getCollider ? this.ctx.getCollider() : null;
+      if (poseEngine && poseEngine.isPosed && collider) {
+        // Sample posed capsules & slices directly so ControlNet Depth stays tight in sitting/lying poses
+        for (const c of (collider.capsules || [])) {
+          for (const pt of [[c.ax, c.ay, c.az], [c.bx, c.by, c.bz]]) {
+            tmp.set(pt[0], pt[1], pt[2]).applyMatrix4(viewMat);
+            const d = -tmp.z;
+            if (d > 0.05) { if (d < minD) minD = d; if (d > maxD) maxD = d; }
           }
         }
-      });
+        for (const s of (collider.torsoSlices || [])) {
+          tmp.set(s.cx, s.cy ?? s.y, s.cz).applyMatrix4(viewMat);
+          const d = -tmp.z;
+          if (d > 0.05) { if (d - 0.14 < minD) minD = d - 0.14; if (d + 0.14 > maxD) maxD = d + 0.14; }
+        }
+      } else {
+        mannequinRoot.traverse((obj) => {
+          if (!obj.isMesh || !obj.visible || !obj.geometry) return;
+          const pos = obj.geometry.getAttribute('position');
+          if (!pos) return;
+          const step = Math.max(1, Math.floor(pos.count / 900));
+          for (let i = 0; i < pos.count; i += step) {
+            evalBodyDeformCPU(pos.getX(i), pos.getY(i), pos.getZ(i), avatar, defOut);
+            tmp.set(defOut.x, defOut.y, defOut.z).applyMatrix4(obj.matrixWorld).applyMatrix4(viewMat);
+            const d = -tmp.z;
+            if (d > 0.05) {
+              if (d < minD) minD = d;
+              if (d > maxD) maxD = d;
+            }
+          }
+        });
+      }
     }
 
     const activeGarment = getActiveGarment();
-    if (activeGarment) {
-      for (const p of activeGarment.pieces) {
-        const pos = p.pos;
-        const step = Math.max(1, Math.floor(p.count / 600));
-        for (let i = 0; i < p.count; i += step) {
-          const i3 = i * 3;
-          tmp.set(pos[i3], pos[i3 + 1], pos[i3 + 2]).applyMatrix4(viewMat);
-          const d = -tmp.z;
-          if (d > 0.05) {
-            if (d < minD) minD = d;
-            if (d > maxD) maxD = d;
-          }
+    const activeHosiery = this.ctx.getActiveHosiery ? this.ctx.getActiveHosiery() : null;
+    const allPieces = [
+      ...(activeGarment?.pieces || []),
+      ...(activeHosiery?.pieces || []),
+    ];
+    for (const p of allPieces) {
+      const pos = p.pos;
+      const step = Math.max(1, Math.floor(p.count / 600));
+      for (let i = 0; i < p.count; i += step) {
+        const i3 = i * 3;
+        tmp.set(pos[i3], pos[i3 + 1], pos[i3 + 2]).applyMatrix4(viewMat);
+        const d = -tmp.z;
+        if (d > 0.05) {
+          if (d < minD) minD = d;
+          if (d > maxD) maxD = d;
         }
       }
     }
@@ -336,6 +367,10 @@ export class CreatorPassExporter {
     if (garmentGroup) {
       garmentGroup.traverse((o) => { if (o.isMesh) garmentMeshes.push(o); });
     }
+    const hosieryGroup = this.ctx.hosieryGroup;
+    if (hosieryGroup) {
+      hosieryGroup.traverse((o) => { if (o.isMesh) garmentMeshes.push(o); });
+    }
     return { mannequinMeshes, garmentMeshes };
   }
 
@@ -351,11 +386,13 @@ export class CreatorPassExporter {
     } = this.ctx;
 
     const colliderDbg = getColliderDebugGroup();
+    const propsGroup = this.ctx.poseEngine?.props?.group || null;
     const helpers = [ringGroup, handPivot, scissorsRoot, windStreamGroup, colliderDbg].filter(Boolean);
     const backdrops = [bgMesh, floorMesh, stageDecorGroup].filter(Boolean);
+    const extraHide = (passType !== 'rgb' && propsGroup) ? [propsGroup] : [];
 
     const savedVis = new Map();
-    const hideList = passType === 'rgb' ? helpers : [...helpers, ...backdrops];
+    const hideList = passType === 'rgb' ? helpers : [...helpers, ...backdrops, ...extraHide];
     for (const obj of hideList) {
       savedVis.set(obj, obj.visible);
       obj.visible = false;

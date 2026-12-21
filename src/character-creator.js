@@ -301,7 +301,7 @@ export function getHeadRigTransform(p) {
  */
 export function applyAvatarToCollider(baseData, p, collider) {
   const out = { x: 0, y: 0, z: 0 };
-  const slices = (baseData.torsoSlices || []).map((s) => {
+  const deformSliceList = (rawList) => (rawList || []).map((s) => {
     const c = evalBodyDeformCPU(s.cx ?? 0, s.y, s.cz ?? 0, p, { x: 0, y: 0, z: 0 });
     const k = s.radii ? s.radii.length : 0;
     const radii = k > 0 ? new Array(k) : null;
@@ -320,11 +320,15 @@ export function applyAvatarToCollider(baseData, p, collider) {
       cx: c.x,
       cz: c.z,
       rx: Math.abs(rightPt.x - c.x),
-      rzFront: Math.max(0.02, frontPt.z - c.z),
-      rzBack: Math.max(0.02, c.z - backPt.z),
+      rzFront: Math.max(0.015, frontPt.z - c.z),
+      rzBack: Math.max(0.015, c.z - backPt.z),
       radii,
     };
   }).sort((a, b) => a.y - b.y);
+
+  const slices = deformSliceList(baseData.torsoSlices);
+  const legSlicesL = deformSliceList(baseData.legSlicesL);
+  const legSlicesR = deformSliceList(baseData.legSlicesR);
 
   const capsules = (baseData.capsules || []).map((cap) => {
     const a = evalBodyDeformCPU(cap.a[0], cap.a[1], cap.a[2], p, { x: 0, y: 0, z: 0 });
@@ -362,7 +366,13 @@ export function applyAvatarToCollider(baseData, p, collider) {
     };
   });
 
+  collider.restTorsoSlices = slices;
+  collider.restLegSlicesL = legSlicesL;
+  collider.restLegSlicesR = legSlicesR;
+  collider.restCapsules = capsules.map((c) => ({ ...c }));
   collider.torsoSlices = slices;
+  collider.legSlicesL = legSlicesL;
+  collider.legSlicesR = legSlicesR;
   collider.capsules = capsules;
   collider.height = evalBodyDeformCPU(0, baseData.height ?? 1.80, 0, p).y;
   collider.waistY = evalBodyDeformCPU(0, baseData.waistY ?? 1.128, 0, p).y;
@@ -674,6 +684,13 @@ export function createBodyUniforms(avatar) {
     uSquishNorm2:   { value: new THREE.Vector3(0, 0, 1) },
     uSquishAxis2:   { value: new THREE.Vector3(1, 0, 0) },
     uSquishParams2: { value: new THREE.Vector4(0, 0, 0, 0) },
+    // Seamless GPU Fresnel hosiery foot sock & pantyhose waist brief (synced 1:1 with XPBD leg tubes!)
+    uHosieryMode:        { value: 0.0 }, // 0=off, 1=foot sock (thigh/knee high), 2=foot + pantyhose waist brief
+    uHosieryColor:       { value: new THREE.Color(0x111318) },
+    uHosieryCenterAlpha: { value: 0.28 },
+    uHosieryEdgeAlpha:   { value: 0.88 },
+    uHosieryGloss:       { value: 0.25 },
+    uHosieryPattern:     { value: 0.0 }, // 0=smooth, 1=ribbed, 2=fishnet
   };
 }
 
@@ -681,12 +698,13 @@ export function attachBodyDeformShader(material, uniforms, isDepth = false) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${GLSL_DEFORM_FUNC}`);
+      .replace('#include <common>', `#include <common>\n${GLSL_DEFORM_FUNC}${isDepth ? '' : '\nvarying vec3 vClOrigPos;'}`);
 
     if (!isDepth) {
       shader.vertexShader = shader.vertexShader.replace(
         '#include <beginnormal_vertex>',
         /* glsl */ `
+        vClOrigPos = position;
         vec3 baseNrm = normalize(normal);
         vec3 refUp = abs(baseNrm.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
         vec3 t1 = normalize(cross(refUp, baseNrm));
@@ -702,6 +720,68 @@ export function attachBodyDeformShader(material, uniforms, isDepth = false) {
         #endif
         `
       );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          /* glsl */ `
+          #include <common>
+          varying vec3 vClOrigPos;
+          uniform float uHosieryMode;
+          uniform vec3 uHosieryColor;
+          uniform float uHosieryCenterAlpha;
+          uniform float uHosieryEdgeAlpha;
+          uniform float uHosieryGloss;
+          uniform float uHosieryPattern;
+          `
+        )
+        .replace(
+          '#include <lights_physical_fragment>',
+          /* glsl */ `
+          if (uHosieryMode > 0.5) {
+            float hy = vClOrigPos.y;
+            float hx = abs(vClOrigPos.x);
+            // Foot sock (y=0.0..0.098): smoothly tucks right beneath XPBD ankle cuff with zero seam!
+            float footMask = (1.0 - smoothstep(0.082, 0.100, hy)) * (1.0 - smoothstep(0.20, 0.25, hx));
+            // Pantyhose high-waist brief (only when uHosieryMode > 1.5 = full tights!)
+            float briefMask = 0.0;
+            float waistband = 0.0;
+            if (uHosieryMode > 1.5) {
+              float armSplit = mix(0.245, 0.185, clamp((hy - 0.92) / 0.30, 0.0, 1.0));
+              float torsoOnly = 1.0 - smoothstep(armSplit - 0.025, armSplit + 0.015, hx);
+              // Covers seamlessly from upper-thigh overlap (0.80) up to natural waist (1.055)
+              briefMask = smoothstep(0.79, 0.825, hy) * (1.0 - smoothstep(1.042, 1.058, hy)) * torsoOnly;
+              waistband = smoothstep(1.012, 1.024, hy) * (1.0 - smoothstep(1.044, 1.056, hy)) * torsoOnly;
+            }
+            float hMask = clamp(max(footMask, briefMask), 0.0, 1.0);
+            if (hMask > 0.002) {
+              float ndotv = clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
+              float fres = pow(1.0 - ndotv, 1.72);
+              float hAlpha = mix(uHosieryCenterAlpha, uHosieryEdgeAlpha, fres);
+              // Subtle reinforced sheer density on toes & waistband just like real luxury tights
+              float toeReinforce = footMask * smoothstep(0.085, 0.145, vClOrigPos.z) * 0.22;
+              hAlpha = clamp(hAlpha + toeReinforce + waistband * 0.34 + briefMask * 0.10, 0.0, 0.98);
+              if (uHosieryPattern > 1.5) {
+                // Luxury couture fishnet always pairs with a clean sheer-matte reinforced foot sock & panty brief (zero stretched stripes!)
+                float footSheer = footMask * clamp(0.44 + 0.38 * fres + toeReinforce * 1.4, 0.0, 0.92);
+                float briefSheer = briefMask * clamp(0.56 + 0.32 * fres + waistband * 0.35, 0.0, 0.95);
+                hAlpha = max(footSheer, briefSheer);
+              } else if (uHosieryPattern > 0.5) {
+                float rib = 0.5 + 0.5 * sin((vClOrigPos.x + vClOrigPos.z) * 260.0);
+                hAlpha = clamp(hAlpha * (0.86 + 0.20 * rib), 0.0, 0.98);
+              }
+              float blend = hMask * hAlpha;
+              // Real Beer-Lambert nylon tint over underlying porcelain/natural skin tone
+              vec3 nylonTint = uHosieryColor * (0.88 + 0.18 * (1.0 - fres));
+              diffuseColor.rgb = mix(diffuseColor.rgb, nylonTint, blend);
+              // Crisp glossy nylon sheen highlight along shin/instep curvature
+              float targetRough = mix(0.52, 0.15, uHosieryGloss);
+              roughnessFactor = mix(roughnessFactor, targetRough, hMask * (0.65 + 0.35 * fres));
+            }
+          }
+          #include <lights_physical_fragment>
+          `
+        );
     }
 
     shader.vertexShader = shader.vertexShader.replace(
@@ -709,7 +789,7 @@ export function attachBodyDeformShader(material, uniforms, isDepth = false) {
       'vec3 transformed = clDeformPos(position);'
     );
   };
-  material.customProgramCacheKey = () => (isDepth ? 'cl_body_depth_v4' : 'cl_body_pbr_v4');
+  material.customProgramCacheKey = () => (isDepth ? 'cl_body_depth_v5' : 'cl_body_pbr_v5');
 }
 
 export function updateBodyUniforms(uniforms, avatar, vrmReady = false, sculptReady = false) {

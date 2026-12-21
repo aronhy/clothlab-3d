@@ -1,13 +1,18 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { MannequinCollider, RibbonTail } from './cloth-engine.js?v=46';
+import { MannequinCollider, RibbonTail, extractLegSlicesFromRoot } from './cloth-engine.js?v=63';
 import { createFabricLibrary } from './textures.js?v=52';
-import { GARMENT_PRESETS, pickRandomLook } from './garments.js?v=58';
-import { importCustomGarmentFile } from './cloth-importer.js?v=46';
+import { GARMENT_PRESETS, pickRandomLook } from './garments.js?v=63';
+import {
+  HOSIERY_STYLES, HOSIERY_COLORS, HOSIERY_FINISHES,
+  getHosierySpec, syncBodyHosieryUniforms, makeHosieryMaterial, buildHosiery,
+} from './hosiery.js?v=64';
+import { POSE_PRESETS, PoseEngine } from './pose-engine.js?v=66';
+import { importCustomGarmentFile } from './cloth-importer.js?v=63';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=52';
-import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=60';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=64';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS, computeBodyMetrics,
@@ -16,9 +21,9 @@ import {
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=59';
+} from './character-creator.js?v=62';
 import { VrmAvatarController } from './vrm-avatar.js?v=32';
-import { CreatorPassExporter } from './creator-export.js?v=59';
+import { CreatorPassExporter } from './creator-export.js?v=64';
 
 const canvas = document.getElementById('viewport');
 const fxCanvas = document.getElementById('fxOverlay');
@@ -220,7 +225,7 @@ keyLight.shadow.camera.near = 0.5;
 keyLight.shadow.camera.far = 11.0;
 const sExt = 1.75;
 keyLight.shadow.camera.left = -sExt; keyLight.shadow.camera.right = sExt; keyLight.shadow.camera.top = sExt + 0.7; keyLight.shadow.camera.bottom = -sExt;
-keyLight.shadow.bias = -0.00025; keyLight.shadow.normalBias = 0.015; keyLight.shadow.radius = 6;
+keyLight.shadow.bias = -0.00075; keyLight.shadow.normalBias = 0.032; keyLight.shadow.radius = 6;
 scene.add(keyLight);
 
 const fillLight = new THREE.DirectionalLight(0xe4eff9, 0.78);
@@ -436,6 +441,7 @@ const CAMERA_PRESETS = {
   full:  { pos: new THREE.Vector3(0.0, 1.08, 3.22), target: new THREE.Vector3(0.0, 0.94, 0.0) },
   waist: { pos: new THREE.Vector3(0.0, 0.98, 1.26), target: new THREE.Vector3(0.0, 0.88, 0.0) },
   upper: { pos: new THREE.Vector3(0.0, 1.48, 1.56), target: new THREE.Vector3(0.0, 1.38, 0.0) },
+  legs:  { pos: new THREE.Vector3(0.38, 0.56, 1.48), target: new THREE.Vector3(0.0, 0.46, 0.0) },
   back:  { pos: new THREE.Vector3(0.0, 1.08, -2.42), target: new THREE.Vector3(0.0, 0.96, 0.0) },
   top:   { pos: new THREE.Vector3(0.18, 1.72, 0.92), target: new THREE.Vector3(0.0, 0.06, 0.02) },
   side:  { pos: new THREE.Vector3(2.55, 1.06, 0.52), target: new THREE.Vector3(0.0, 0.94, 0.0) },
@@ -540,6 +546,11 @@ function goToCamera(key) {
     const hRatio = (avatar.height * (0.85 + 0.15 * avatar.legs));
     endPos.z = 3.22 * Math.max(0.92, hRatio);
     endTgt.y = 0.94 * hRatio;
+  } else if (key === 'legs') {
+    const lRatio = avatar.height * (0.76 + 0.24 * avatar.legs);
+    endPos.y = 0.56 * lRatio;
+    endTgt.y = 0.46 * lRatio;
+    endPos.z = 1.48 * Math.max(0.92, lRatio);
   }
   applyPortraitCameraFit(endPos, endTgt, key);
   camLerp = { startPos: camera.position.clone(), endPos, startTgt: controls.target.clone(), endTgt, t: 0 };
@@ -548,6 +559,8 @@ function goToCamera(key) {
 
 const state = {
   mode: 'untie', garmentId: 'lace_bikini', fabricId: 'black_lace', garmentCategory: 'all', squishFeel: 'natural',
+  hosieryStyle: 'none', hosieryColor: 'black', hosieryFinish: '15d',
+  poseId: 'stand',
   windMode: 'off', turntable: false, slowMo: false, savedSpeed: 1.0, wetCloth: false, lightPreset: 'gallery',
   gravity: -9.8, stiffness: 0.35, wind: 0.0, speed: 1.0, jiggle: 1.0,
   showColliders: false, wireframe: false, audioEnabled: true, webcamActive: false,
@@ -573,6 +586,7 @@ window.addEventListener('keydown', autoUnlockAudio, { capture: true, passive: tr
 const fabricLib = createFabricLibrary();
 const loader = new GLTFLoader();
 const vrmCtrl = new VrmAvatarController(scene, renderer);
+const poseEngine = new PoseEngine(scene);
 let mannequinRoot = null;
 let collider = null;
 let colliderDebugGroup = null;
@@ -581,11 +595,21 @@ let customPinCounter = 1;
 
 const garmentGroup = new THREE.Group();
 scene.add(garmentGroup);
+const hosieryGroup = new THREE.Group();
+scene.add(hosieryGroup);
 const ringGroup = new THREE.Group();
 scene.add(ringGroup);
 
 let activeGarment = null;
+let activeHosiery = null;
 let ringVisuals = [];
+
+function getAllClothPieces() {
+  const out = [];
+  if (activeGarment) out.push(...activeGarment.pieces);
+  if (activeHosiery) out.push(...activeHosiery.pieces);
+  return out;
+}
 
 let toastTimer = null;
 const toastEl = document.getElementById('toast');
@@ -606,6 +630,14 @@ const LAST_RANDOM_GARMENT_KEY = 'clothlab_last_garment';
   const qs = new URLSearchParams(window.location.search);
   const qGarment = qs.get('garment');
   const qFabric = qs.get('fabric');
+  const qHos = qs.get('hosiery');
+  const qHosCol = qs.get('hcolor');
+  const qHosFin = qs.get('hfinish');
+  const qPose = qs.get('pose');
+  if (qHos && HOSIERY_STYLES.some((s) => s.id === qHos)) state.hosieryStyle = qHos;
+  if (qHosCol && HOSIERY_COLORS.some((c) => c.id === qHosCol)) state.hosieryColor = qHosCol;
+  if (qHosFin && HOSIERY_FINISHES.some((f) => f.id === qHosFin)) state.hosieryFinish = qHosFin;
+  if (qPose && POSE_PRESETS.some((p) => p.id === qPose)) state.poseId = qPose;
   if (qGarment && GARMENT_PRESETS.some((g) => g.id === qGarment)) {
     state.garmentId = qGarment;
     const preset = GARMENT_PRESETS.find((g) => g.id === qGarment);
@@ -786,6 +818,8 @@ function applyAvatarBody(rebuildCloth = false) {
   }
   if (baseColliderData && collider) {
     applyAvatarToCollider(baseColliderData, avatar, collider);
+    poseEngine.setAvatarScale(avatar);
+    poseEngine.syncCollider(collider);
     updateHipHitZones();
     if (colliderDebugGroup) {
       scene.remove(colliderDebugGroup);
@@ -798,6 +832,11 @@ function applyAvatarBody(rebuildCloth = false) {
     const allTied = ringVisuals.length > 0 && ringVisuals.every((r) => r.active);
     const noCuts = activeGarment.pieces.every((p) => p.cutCount === 0);
     if (allTied && noCuts) loadGarment(state.garmentId, state.fabricId);
+  }
+  if (rebuildCloth && state.hosieryStyle !== 'none' && !isVrmFullActive) {
+    const hosNoCuts = !activeHosiery || activeHosiery.pieces.every((p) => p.cutCount === 0);
+    const hosAllTied = !activeHosiery || activeHosiery.pieces.every((p) => p.fasteners.every((f) => f.active));
+    if (hosNoCuts && hosAllTied) loadHosiery(state.hosieryStyle, state.hosieryColor, state.hosieryFinish, false);
   }
   saveAvatar(avatar);
 }
@@ -917,9 +956,9 @@ async function loadAvatarAssets() {
 }
 
 async function loadFemaleMannequin() {
-  const v = '?v=35';
+  const v = '?v=64';
   const [collData, gltf] = await Promise.all([
-    fetch(`./assets/colliders_female.json${v}`, { cache: 'no-store' }).then((r) => r.json()),
+    fetch(`./assets/colliders_female.json?v=35`, { cache: 'no-store' }).then((r) => r.json()),
     loader.loadAsync(`./assets/mannequin_female.glb${v}`),
   ]);
   baseColliderData = collData;
@@ -937,6 +976,11 @@ async function loadFemaleMannequin() {
     }
   });
   scene.add(root);
+  poseEngine.bindMannequin(root);
+  poseEngine.setAvatarScale(avatar);
+  const { legSlicesL, legSlicesR } = extractLegSlicesFromRoot(root);
+  baseColliderData.legSlicesL = legSlicesL;
+  baseColliderData.legSlicesR = legSlicesR;
   collider = new MannequinCollider(collData);
   applyAvatarToCollider(baseColliderData, avatar, collider);
   colliderDebugGroup = collider.buildDebugGroup();
@@ -945,6 +989,10 @@ async function loadFemaleMannequin() {
   applySkinAndFaceVisuals();
   applyAvatarBody(false);
   loadGarment(state.garmentId || 'lace_ensemble', state.fabricId);
+  loadHosiery(state.hosieryStyle, state.hosieryColor, state.hosieryFinish, false);
+  if (state.poseId && state.poseId !== 'stand') {
+    selectPoseById(state.poseId, true, true, false);
+  }
   if (avatar.headMode === 'vrm_head' || avatar.headMode === 'vrm_full' || avatar.headMode === 'sculpt') {
     activateHeadMode(avatar.headMode, false);
   }
@@ -1201,9 +1249,10 @@ function buildStrapMesh(startArr, endArr, midZ = 0.028, napeArr = null) {
 function rebuildRings() {
   while (ringGroup.children.length > 0) ringGroup.remove(ringGroup.children[0]);
   ringVisuals = [];
-  if (!activeGarment) return;
+  const allPieces = getAllClothPieces();
+  if (!allPieces.length) return;
   const byId = new Map();
-  for (const piece of activeGarment.pieces) {
+  for (const piece of allPieces) {
     for (const f of piece.fasteners) {
       if (!byId.has(f.id)) byId.set(f.id, { id: f.id, label: f.label || f.id, side: f.side || 'center', primary: null, entries: [] });
       const entry = byId.get(f.id);
@@ -1211,11 +1260,12 @@ function rebuildRings() {
       if (!f.hiddenRing && !entry.primary) entry.primary = f;
     }
   }
+  const allRibbons = activeGarment ? activeGarment.ribbons : [];
   for (const item of byId.values()) {
     if (!item.primary) continue;
     const f = item.primary;
     // Bind directly to real physics-driven soft RibbonTail if available!
-    const ribbon = activeGarment.ribbons.find((r) => r.fastenerId === item.id) || null;
+    const ribbon = allRibbons.find((r) => r.fastenerId === item.id) || null;
     const grp = new THREE.Group();
     const basePos = ribbon ? ribbon.getTipVector() : f.ringBaseVec.clone();
     grp.position.copy(basePos);
@@ -1267,8 +1317,8 @@ function rebuildRings() {
 
     ringVisuals.push({
       id: item.id, label: item.label, side: item.side, group: grp, outerMat, innerMat, hitMesh,
-      bowMesh, bowPiece, bowIdx, strapMeshes, cordLine, ribbon,
-      anchorBase: new THREE.Vector3(...f.anchor), basePos: basePos.clone(), curPos: basePos.clone(), entries: item.entries,
+      bowMesh, bowPiece, bowIdx, strapMeshes, cordLine, ribbon, primaryFastener: f,
+      anchorBase: f.anchorVec.clone(), basePos: basePos.clone(), curPos: basePos.clone(), entries: item.entries,
       active: f.active !== false, hovered: false, grabbed: false, fade: f.active !== false ? 1.0 : 0.0,
     });
   }
@@ -1312,8 +1362,133 @@ function applyWetStateToMaterial(mat, wet) {
 }
 
 function applyWetClothToGarment() {
-  if (!activeGarment) return;
-  for (const p of activeGarment.pieces) applyWetStateToMaterial(p.material, state.wetCloth);
+  if (activeGarment) {
+    for (const p of activeGarment.pieces) applyWetStateToMaterial(p.material, state.wetCloth);
+  }
+  if (activeHosiery) {
+    const spec = getHosierySpec({ style: state.hosieryStyle, color: state.hosieryColor, finish: state.hosieryFinish });
+    for (const p of activeHosiery.pieces) {
+      const m = p.material;
+      if (!m) continue;
+      if (state.wetCloth) {
+        m.roughness = Math.max(0.10, (m.userData.baseRoughness ?? spec.finish.roughness) * 0.42);
+        m.clearcoat = Math.min(1.0, (m.userData.baseClearcoat ?? spec.finish.clearcoat) + 0.55);
+        if (m.userData.hosieryUniforms) m.userData.hosieryUniforms.uHosGloss.value = Math.min(1.0, spec.finish.gloss + 0.45);
+      } else {
+        m.roughness = m.userData.baseRoughness ?? spec.finish.roughness;
+        m.clearcoat = m.userData.baseClearcoat ?? spec.finish.clearcoat;
+        if (m.userData.hosieryUniforms) m.userData.hosieryUniforms.uHosGloss.value = spec.finish.gloss;
+      }
+      m.needsUpdate = true;
+    }
+    if (bodyUniforms.uHosieryGloss) {
+      bodyUniforms.uHosieryGloss.value = state.wetCloth ? Math.min(1.0, spec.finish.gloss + 0.45) : spec.finish.gloss;
+    }
+  }
+}
+
+function loadHosiery(styleId, colorId = state.hosieryColor, finishId = state.hosieryFinish, playSfx = false) {
+  state.hosieryStyle = styleId || 'none';
+  state.hosieryColor = colorId || 'black';
+  state.hosieryFinish = finishId || '15d';
+  const cfg = { style: state.hosieryStyle, color: state.hosieryColor, finish: state.hosieryFinish };
+  syncBodyHosieryUniforms(bodyUniforms, cfg);
+
+  while (hosieryGroup.children.length > 0) hosieryGroup.remove(hosieryGroup.children[0]);
+  activeHosiery = null;
+
+  if (state.hosieryStyle !== 'none' && collider) {
+    activeHosiery = poseEngine.withRestCollider(collider, () => buildHosiery(collider, cfg, studioPorcelainEnv));
+    if (activeHosiery) {
+      for (const p of activeHosiery.pieces) {
+        p.material.wireframe = state.wireframe;
+        poseEngine.snapClothToCurrentPose(p, collider);
+        hosieryGroup.add(p.mesh);
+      }
+      applyWetClothToGarment();
+      const warmParams = { substeps: 6, gravity: -3.2, airDrag: 0.30, stretchCompliance: 0.000024, bendCompliance: 0.0028, windX: 0, windY: 0, windZ: 0 };
+      for (let i = 0; i < 6; i++) {
+        for (const p of activeHosiery.pieces) p.step(1 / 60, warmParams, collider, null);
+      }
+    }
+  }
+  rebuildRings();
+  updateStats();
+  syncUIButtons();
+  if (playSfx) audio.playSwitchFabric(state.hosieryFinish === 'fishnet' ? 'black_lace' : 'ivory_satin');
+}
+
+function updateHosieryAppearance(colorId = state.hosieryColor, finishId = state.hosieryFinish, playSfx = false) {
+  state.hosieryColor = colorId || 'black';
+  state.hosieryFinish = finishId || '15d';
+  if (state.hosieryStyle === 'none') {
+    loadHosiery('thigh_high', state.hosieryColor, state.hosieryFinish, playSfx);
+    return;
+  }
+  const cfg = { style: state.hosieryStyle, color: state.hosieryColor, finish: state.hosieryFinish };
+  syncBodyHosieryUniforms(bodyUniforms, cfg);
+  if (activeHosiery) {
+    for (const p of activeHosiery.pieces) {
+      const nextMat = makeHosieryMaterial(cfg, studioPorcelainEnv);
+      nextMat.wireframe = state.wireframe;
+      p.material = nextMat;
+      p.mesh.material = nextMat;
+      p.mesh.castShadow = state.hosieryFinish === 'fishnet';
+    }
+    applyWetClothToGarment();
+  }
+  syncUIButtons();
+  if (playSfx) audio.playSwitchFabric(state.hosieryFinish === 'fishnet' ? 'black_lace' : 'ivory_satin');
+}
+
+function selectPoseById(poseId, instant = false, moveCamera = true, announce = true) {
+  const preset = poseEngine.setPose(poseId, instant);
+  state.poseId = preset.id;
+  if (collider) {
+    poseEngine.syncCollider(collider);
+    if (instant) {
+      for (const p of getAllClothPieces()) poseEngine.snapClothToCurrentPose(p, collider);
+      const warmParams = { substeps: 8, gravity: -7.2, airDrag: 0.24, stretchCompliance: 0.000018, bendCompliance: 0.0022, windX: 0, windY: 0, windZ: 0 };
+      for (let i = 0; i < 16; i++) {
+        for (const p of getAllClothPieces()) p.step(1 / 60, warmParams, collider, null);
+        if (activeGarment) for (const r of activeGarment.ribbons) r.step(1 / 60, warmParams, collider);
+      }
+      for (const rv of ringVisuals) {
+        if (rv.primaryFastener) {
+          rv.anchorBase.copy(rv.primaryFastener.anchorVec);
+          rv.basePos.copy(rv.primaryFastener.ringBaseVec);
+          if (!rv.ribbon) rv.curPos.copy(rv.primaryFastener.ringBaseVec);
+        }
+      }
+    }
+  }
+  if (moveCamera && preset.camera) {
+    const hRatio = avatar.height * (0.85 + 0.15 * avatar.legs);
+    const endPos = new THREE.Vector3(...preset.camera.pos);
+    const endTgt = new THREE.Vector3(...preset.camera.target);
+    if (preset.id === 'stand') {
+      endPos.z = 3.22 * Math.max(0.92, hRatio);
+      endTgt.y = 0.94 * hRatio;
+      activeCamKey = 'full';
+    } else {
+      endPos.y *= Math.max(0.92, hRatio);
+      endTgt.y *= Math.max(0.92, hRatio);
+    }
+    applyPortraitCameraFit(endPos, endTgt, preset.id === 'stand' ? 'full' : 'waist');
+    if (instant) {
+      camera.position.copy(endPos);
+      controls.target.copy(endTgt);
+      controls.update();
+      camLerp = null;
+    } else {
+      camLerp = { startPos: camera.position.clone(), endPos, startTgt: controls.target.clone(), endTgt, t: 0 };
+    }
+  }
+  syncUIButtons();
+  if (announce) {
+    audio.playClick(1.08);
+    showToast(t('toastPoseChanged', { pose: t(preset.labelKey) }), 1800);
+  }
 }
 
 function attachGarmentRuntime(garmentObj) {
@@ -1322,12 +1497,19 @@ function attachGarmentRuntime(garmentObj) {
   const fabricSpec = fabricLib[state.fabricId] || fabricLib.black_lace;
   for (const p of activeGarment.pieces) {
     p.material.wireframe = state.wireframe;
+    p.mesh.renderOrder = p.material.transparent ? 4 : 3;
     applyWetStateToMaterial(p.material, state.wetCloth);
+    poseEngine.snapClothToCurrentPose(p, collider);
     garmentGroup.add(p.mesh);
   }
-  for (const r of activeGarment.ribbons) { r.material.wireframe = state.wireframe; garmentGroup.add(r.mesh); }
-  const warmParams = { substeps: 8, gravity: -6.0, airDrag: 0.24, stretchCompliance: 0.000018, bendCompliance: 0.0020 * fabricSpec.bendFactor, windX: 0, windY: 0, windZ: 0 };
-  for (let i = 0; i < 8; i++) {
+  for (const r of activeGarment.ribbons) {
+    r.material.wireframe = state.wireframe;
+    r.reset();
+    garmentGroup.add(r.mesh);
+  }
+  const warmSteps = poseEngine.isPosed ? 16 : 8;
+  const warmParams = { substeps: 8, gravity: -6.5, airDrag: 0.24, stretchCompliance: 0.000018, bendCompliance: 0.0020 * fabricSpec.bendFactor, windX: 0, windY: 0, windZ: 0 };
+  for (let i = 0; i < warmSteps; i++) {
     for (const p of activeGarment.pieces) p.step(1 / 60, warmParams, collider, null);
     for (const r of activeGarment.ribbons) r.step(1 / 60, warmParams, collider);
   }
@@ -1342,7 +1524,8 @@ function loadGarment(garmentId, fabricId, playSfx = false) {
   document.getElementById('customFitPanel').classList.add('hidden');
   if (!collider) return;
   const preset = GARMENT_PRESETS.find((g) => g.id === garmentId) || GARMENT_PRESETS[0];
-  attachGarmentRuntime(preset.build(collider, fabricLib[fabricId] || fabricLib.black_lace));
+  const built = poseEngine.withRestCollider(collider, () => preset.build(collider, fabricLib[fabricId] || fabricLib.black_lace));
+  attachGarmentRuntime(built);
   if (playSfx) audio.playSwitchGarment();
 }
 
@@ -1377,8 +1560,9 @@ function untieRingById(id) {
 }
 
 function removeRingById(id) {
-  if (!activeGarment) return;
-  for (const p of activeGarment.pieces) p.removeFastenerById(id);
+  const allPieces = getAllClothPieces();
+  if (!allPieces.length) return;
+  for (const p of allPieces) p.removeFastenerById(id);
   rebuildRings(); audio.playPinRemove(); showToast(t('toastPinRemoved'));
 }
 
@@ -1393,11 +1577,28 @@ function addPinOnGarmentHit(hit) {
 }
 
 function resetAll() {
-  if (!activeGarment) return;
-  for (const p of activeGarment.pieces) p.reset();
-  for (const r of activeGarment.ribbons) r.reset();
+  const allPieces = getAllClothPieces();
+  if (!allPieces.length) return;
+  for (const p of allPieces) {
+    p.reset();
+    if (poseEngine.isPosed) poseEngine.snapClothToCurrentPose(p, collider);
+  }
+  if (activeGarment) {
+    for (const r of activeGarment.ribbons) r.reset();
+  }
+  if (poseEngine.isPosed && collider) {
+    const warmParams = { substeps: 8, gravity: -6.5, airDrag: 0.26, stretchCompliance: 0.000018, bendCompliance: 0.0022, windX: 0, windY: 0, windZ: 0 };
+    for (let i = 0; i < 12; i++) {
+      for (const p of allPieces) p.step(1 / 60, warmParams, collider, null);
+      if (activeGarment) for (const r of activeGarment.ribbons) r.step(1 / 60, warmParams, collider);
+    }
+  }
   for (const rv of ringVisuals) {
     rv.active = true; rv.hovered = false; rv.grabbed = false; rv.fade = 1.0;
+    if (rv.primaryFastener) {
+      rv.anchorBase.copy(rv.primaryFastener.anchorVec);
+      rv.basePos.copy(rv.primaryFastener.ringBaseVec);
+    }
     const bp = rv.ribbon ? rv.ribbon.getTipVector() : rv.basePos;
     rv.curPos.copy(bp); rv.group.position.copy(bp);
     rv.group.visible = true; rv.group.scale.setScalar(1);
@@ -1698,8 +1899,9 @@ function stepSoftSquish(dt) {
 
 function getCutWorldPoint(ndcX, ndcY, usePlaneFallback = true) {
   raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
-  if (activeGarment) {
-    const hits = raycaster.intersectObjects(activeGarment.pieces.map((p) => p.mesh), false);
+  const allPieces = getAllClothPieces();
+  if (allPieces.length) {
+    const hits = raycaster.intersectObjects(allPieces.map((p) => p.mesh), false);
     if (hits.length) return { point: hits[0].point.clone(), onCloth: true };
   }
   if (usePlaneFallback && raycaster.ray.intersectPlane(dragPlane, tmpVec)) {
@@ -1739,12 +1941,13 @@ function getActiveRingHit(includeAll = false, generousTouch = false) {
 }
 
 function getClothHit() {
-  if (!activeGarment) return null;
+  const allPieces = getAllClothPieces();
+  if (!allPieces.length) return null;
   raycaster.setFromCamera(pointerNDC, camera);
-  const hits = raycaster.intersectObjects(activeGarment.pieces.map((p) => p.mesh), false);
+  const hits = raycaster.intersectObjects(allPieces.map((p) => p.mesh), false);
   if (!hits.length) return null;
   const h = hits[0];
-  const piece = activeGarment.pieces.find((p) => p.mesh === h.object);
+  const piece = allPieces.find((p) => p.mesh === h.object);
   if (!piece) return null;
   let bestIdx = 0, bestD = Infinity;
   for (const idx of (h.face ? [h.face.a, h.face.b, h.face.c] : [])) {
@@ -1818,7 +2021,8 @@ function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = 
     return;
   }
 
-  if (activeCutStroke && clientX !== null && activeGarment) {
+  if (activeCutStroke && clientX !== null && getAllClothPieces().length > 0) {
+    const cutPieces = getAllClothPieces();
     const rect = renderer.domElement.getBoundingClientRect();
     const startX = activeCutStroke.prevX;
     const startY = activeCutStroke.prevY;
@@ -1843,11 +2047,11 @@ function handleMoveNDC(ndcX, ndcY, clientX = null, clientY = null, fromWebcam = 
       }
       // Take an undo snapshot lazily on the very first triangle cut in this stroke
       if (!activeCutStroke.snapshotSaved && curHit.onCloth) {
-        for (const p of activeGarment.pieces) p.pushCutSnapshot();
+        for (const p of cutPieces) p.pushCutSnapshot();
         activeCutStroke.snapshotSaved = true;
       }
       let segCuts = 0;
-      for (const p of activeGarment.pieces) {
+      for (const p of cutPieces) {
         const res = p.cutSegment(
           activeCutStroke.prevWorld, curHit.point,
           activeCutStroke.prevX - rect.left, activeCutStroke.prevY - rect.top,
@@ -2066,8 +2270,8 @@ function handleUp(clientX = 0, clientY = 0, fromWebcam = false, isTouch = false)
   }
   if (activeCutStroke) {
     // Discard empty snapshot if stroke didn't sever any triangles
-    if (activeCutStroke.snapshotSaved && activeCutStroke.totalCuts === 0 && activeGarment) {
-      for (const p of activeGarment.pieces) p.cutUndoStack.pop();
+    if (activeCutStroke.snapshotSaved && activeCutStroke.totalCuts === 0) {
+      for (const p of getAllClothPieces()) p.cutUndoStack.pop();
     }
     activeCutStroke = null;
     controls.enabled = true;
@@ -2090,8 +2294,8 @@ function cancelSingleFingerDragsForMultiTouch() {
     slot.held = false; slot.targetDisp.set(0, 0, 0); slot.targetPinch = 0;
   }
   if (activeCutStroke) {
-    if (activeCutStroke.snapshotSaved && activeCutStroke.totalCuts === 0 && activeGarment) {
-      for (const p of activeGarment.pieces) p.cutUndoStack.pop();
+    if (activeCutStroke.snapshotSaved && activeCutStroke.totalCuts === 0) {
+      for (const p of getAllClothPieces()) p.cutUndoStack.pop();
     }
     activeCutStroke = null;
   }
@@ -2248,6 +2452,18 @@ const valRailGarmentEl = document.getElementById('valRailGarment');
 const valRailFabricEl = document.getElementById('valRailFabric');
 const valRailLightEl = document.getElementById('valRailLight');
 const valRailSkinEl = document.getElementById('valRailSkin');
+const valRailHosieryEl = document.getElementById('valRailHosiery');
+const valRailPoseEl = document.getElementById('valRailPose');
+
+function formatHosieryBadge() {
+  if (state.hosieryStyle === 'none') return t('hosNone');
+  const { style, color, finish } = getHosierySpec({
+    style: state.hosieryStyle,
+    color: state.hosieryColor,
+    finish: state.hosieryFinish,
+  });
+  return `${t(finish.labelKey)} ${t(color.labelKey)}`;
+}
 
 function syncRailBadges() {
   if (valRailGarmentEl) {
@@ -2263,6 +2479,13 @@ function syncRailBadges() {
   if (valRailSkinEl) {
     const sSpec = SKIN_FINISHES[avatar.skin] || SKIN_FINISHES.porcelain;
     valRailSkinEl.textContent = t(sSpec.labelKey);
+  }
+  if (valRailHosieryEl) {
+    valRailHosieryEl.textContent = formatHosieryBadge();
+  }
+  if (valRailPoseEl) {
+    const pSpec = POSE_PRESETS.find((p) => p.id === state.poseId) || POSE_PRESETS[0];
+    valRailPoseEl.textContent = t(pSpec.labelKey);
   }
 }
 
@@ -2346,6 +2569,89 @@ for (const [id, spec] of Object.entries(fabricLib)) {
   railFabricsEl.appendChild(pearl);
 }
 
+// ---- Left Rail Hosiery Layer Controls (Style / Color / Denier & Finish) ----
+const railHosieryColorsEl = document.getElementById('railHosieryColors');
+const railHosieryFinishesEl = document.getElementById('railHosieryFinishes');
+const railHosieryOptsEl = document.getElementById('railHosieryOpts');
+
+document.querySelectorAll('#railHosieryStyles .hos-style-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    const st = btn.dataset.hstyle || 'none';
+    loadHosiery(st, state.hosieryColor, state.hosieryFinish, true);
+    if (st === 'none') {
+      showToast(t('toastHosieryOff'), 1500);
+    } else {
+      const spec = getHosierySpec({ style: st, color: state.hosieryColor, finish: state.hosieryFinish });
+      showToast(t('toastHosieryOn', {
+        style: t(spec.style.labelKey),
+        finish: t(spec.finish.labelKey),
+        color: t(spec.color.labelKey),
+      }), 2200);
+    }
+  });
+});
+
+if (railHosieryColorsEl) {
+  for (const col of HOSIERY_COLORS) {
+    const d = document.createElement('button');
+    d.className = 'hos-color-dot';
+    d.dataset.hcolor = col.id;
+    d.style.background = col.swatch;
+    d.title = t(col.labelKey);
+    d.setAttribute('aria-label', t(col.labelKey));
+    d.addEventListener('mouseenter', () => { if (valRailHosieryEl) valRailHosieryEl.textContent = t(col.labelKey); });
+    d.addEventListener('mouseleave', syncRailBadges);
+    d.addEventListener('click', () => { audio.unlock(); updateHosieryAppearance(col.id, state.hosieryFinish, true); });
+    railHosieryColorsEl.appendChild(d);
+  }
+}
+
+if (railHosieryFinishesEl) {
+  for (const fin of HOSIERY_FINISHES) {
+    const b = document.createElement('button');
+    b.className = 'hos-fin-btn';
+    b.dataset.hfinish = fin.id;
+    b.dataset.i18n = fin.labelKey;
+    b.textContent = t(fin.labelKey);
+    b.title = t(fin.labelKey);
+    b.addEventListener('click', () => { audio.unlock(); updateHosieryAppearance(state.hosieryColor, fin.id, true); });
+    railHosieryFinishesEl.appendChild(b);
+  }
+}
+
+function syncPoseUI() {
+  document.querySelectorAll('#railPoses .pose-chip').forEach((b) => {
+    b.classList.toggle('active', b.dataset.pose === state.poseId);
+  });
+}
+
+document.querySelectorAll('#railPoses .pose-chip').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    selectPoseById(btn.dataset.pose || 'stand', false, true, true);
+  });
+});
+
+function syncHosieryUI() {
+  document.querySelectorAll('#railHosieryStyles .hos-style-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.hstyle === state.hosieryStyle);
+  });
+  if (railHosieryOptsEl) {
+    railHosieryOptsEl.classList.toggle('hidden', state.hosieryStyle === 'none');
+  }
+  document.querySelectorAll('#railHosieryColors .hos-color-dot').forEach((d) => {
+    const col = HOSIERY_COLORS.find((c) => c.id === d.dataset.hcolor);
+    if (col) { d.title = t(col.labelKey); d.setAttribute('aria-label', t(col.labelKey)); }
+    d.classList.toggle('active', d.dataset.hcolor === state.hosieryColor);
+  });
+  document.querySelectorAll('#railHosieryFinishes .hos-fin-btn').forEach((b) => {
+    const fin = HOSIERY_FINISHES.find((f) => f.id === b.dataset.hfinish);
+    if (fin) { b.textContent = t(fin.labelKey); b.title = t(fin.labelKey); }
+    b.classList.toggle('active', b.dataset.hfinish === state.hosieryFinish);
+  });
+}
+
 function refreshGarmentButtonLabels() {
   document.querySelectorAll('#garmentButtons .btn').forEach((b) => {
     b.textContent = tGarment(b.dataset.garment);
@@ -2412,6 +2718,8 @@ function applyLanguage(code, persist = false) {
   syncAudioUI();
   syncVideoRecUI();
   syncAvatarUI();
+  syncHosieryUI();
+  syncPoseUI();
   syncRailBadges();
   btnWebcam.textContent = state.webcamActive ? t('webcamStop') : (webcamStarting ? t('webcamStarting') : t('webcamStart'));
   if (hoveredRing && tooltip.classList.contains('show')) {
@@ -2432,7 +2740,7 @@ window.addEventListener('languagechange', () => {
 function syncMobileContextualDock() {
   const isCut = state.mode === 'cut';
   const hasUntied = ringVisuals.some((r) => !r.active);
-  const hasCuts = activeGarment ? activeGarment.pieces.some((p) => p.cutCount > 0) : false;
+  const hasCuts = getAllClothPieces().some((p) => p.cutCount > 0);
   document.getElementById('dockCutActions').classList.toggle('hidden', !isCut);
   document.getElementById('dockQuickReset')?.classList.toggle('hidden', isCut || (!hasUntied && !hasCuts));
 }
@@ -2447,6 +2755,8 @@ function syncUIButtons() {
     b.classList.toggle('active', isAct);
   });
   syncMobileContextualDock();
+  syncHosieryUI();
+  syncPoseUI();
   syncRailBadges();
   document.getElementById('pinTools').classList.toggle('hidden', state.mode !== 'pin');
   document.getElementById('cutTools').classList.toggle('hidden', state.mode !== 'cut');
@@ -2880,10 +3190,14 @@ const creatorExporter = new CreatorPassExporter({
   handPivot: handState.pivot,
   scissorsRoot: scissorsState.root,
   garmentGroup,
+  hosieryGroup,
+  poseEngine,
   bodyUniforms,
   avatar,
   getMannequinRoot: () => mannequinRoot,
   getActiveGarment: () => activeGarment,
+  getActiveHosiery: () => activeHosiery,
+  getCollider: () => collider,
   getColliderDebugGroup: () => colliderDebugGroup,
 });
 
@@ -2938,9 +3252,10 @@ document.getElementById('btnExportWire')?.addEventListener('click', () => runSin
 document.getElementById('btnExportAiPack')?.addEventListener('click', runCreatorMultiPassZip);
 document.getElementById('btnQuickAiPack')?.addEventListener('click', runCreatorMultiPassZip);
 function undoLastCutStroke() {
-  if (!activeGarment) return;
+  const allPieces = getAllClothPieces();
+  if (!allPieces.length) return;
   let restored = false;
-  for (const p of activeGarment.pieces) {
+  for (const p of allPieces) {
     if (p.popCutSnapshot()) restored = true;
   }
   if (restored) {
@@ -2998,7 +3313,8 @@ bindSlider('sldImpZ', 'valImpZ', (v) => `${v.toFixed(2)}m`, () => {}, () => { if
 document.getElementById('btnColliders').addEventListener('click', (e) => { state.showColliders = !state.showColliders; if (colliderDebugGroup) colliderDebugGroup.visible = state.showColliders; e.currentTarget.classList.toggle('active', state.showColliders); });
 document.getElementById('btnWire').addEventListener('click', (e) => {
   state.wireframe = !state.wireframe;
-  if (activeGarment) { activeGarment.pieces.forEach((p) => { p.material.wireframe = state.wireframe; }); activeGarment.ribbons.forEach((r) => { r.material.wireframe = state.wireframe; }); }
+  for (const p of getAllClothPieces()) p.material.wireframe = state.wireframe;
+  if (activeGarment) activeGarment.ribbons.forEach((r) => { r.material.wireframe = state.wireframe; });
   e.currentTarget.classList.toggle('active', state.wireframe);
 });
 const btnAudio = document.getElementById('btnAudio');
@@ -3052,6 +3368,8 @@ function selectSkinById(id, notify = true) {
   avatar.skin = id;
   applySkinAndFaceVisuals();
   syncAvatarUI();
+  syncHosieryUI();
+  syncPoseUI();
   syncRailBadges();
   saveAvatar(avatar);
   audio.playClick(1.06);
@@ -3334,16 +3652,16 @@ syncDrawerToggleButtons();
 
 function updateStats() {
   let verts = 0, cons = 0;
-  if (activeGarment) {
-    for (const p of activeGarment.pieces) {
-      verts += p.count;
-      if (p.cutCount > 0) {
-        for (let i = 0; i < p.distCount; i++) if (p.distActive[i]) cons++;
-        for (let i = 0; i < p.bendCount; i++) if (p.bendActive[i]) cons++;
-      } else {
-        cons += p.distCount + p.bendCount;
-      }
+  for (const p of getAllClothPieces()) {
+    verts += p.count;
+    if (p.cutCount > 0) {
+      for (let i = 0; i < p.distCount; i++) if (p.distActive[i]) cons++;
+      for (let i = 0; i < p.bendCount; i++) if (p.bendActive[i]) cons++;
+    } else {
+      cons += p.distCount + p.bendCount;
     }
+  }
+  if (activeGarment) {
     for (const r of activeGarment.ribbons) { verts += r.count; cons += r.segments; }
   }
   const activePins = ringVisuals.filter((r) => r.active).length;
@@ -3351,6 +3669,8 @@ function updateStats() {
   document.getElementById('statCons').textContent = cons;
   document.getElementById('statPins').textContent = `${activePins}/${ringVisuals.length}`;
   syncMobileContextualDock();
+  syncHosieryUI();
+  syncPoseUI();
   syncRailBadges();
 }
 
@@ -3423,6 +3743,11 @@ function animate(now) {
   if (state.mode === 'wind' && pointerNDC.x >= -1 && pointerNDC.x <= 1) { wx += pointerNDC.x * 5.2; wz += 2.6; }
 
   simHits.count = 0; simHits.speed = 0; simHits.tornTris = 0; simHits.ripPoint = null;
+  const poseMoving = poseEngine.tick(rawDt);
+  if (poseMoving && collider) {
+    poseEngine.syncCollider(collider);
+    for (const p of getAllClothPieces()) poseEngine.advectClothDuringTransition(p, collider);
+  }
   if (activeGarment && collider) {
     const fab = fabricLib[state.fabricId] || fabricLib.black_lace;
     const wet = state.wetCloth;
@@ -3440,6 +3765,15 @@ function animate(now) {
     };
     for (const p of activeGarment.pieces) p.step(simDt, params, collider, simHits);
     for (const r of activeGarment.ribbons) r.step(simDt, params, collider);
+    if (activeHosiery) {
+      const hParams = {
+        ...params,
+        substeps: isTouchPrimary() ? 6 : 8,
+        stretchCompliance: 0.000024,
+        bendCompliance: 0.0032,
+      };
+      for (const hp of activeHosiery.pieces) hp.step(simDt, hParams, collider, simHits);
+    }
     if (simHits.tornTris > 0) {
       audio.playFabricRip(Math.min(1.0, 0.6 + simHits.tornTris * 0.15));
       if (simHits.ripPoint) {
@@ -3466,9 +3800,14 @@ function animate(now) {
   }
   updateWindStreamlines(rawDt, simTime, wx, wy, wz, vortexStrength);
 
-  // Every active ring literally tracks the live swinging tip of its soft RibbonTail!
+  // Every active ring literally tracks the live swinging tip of its soft RibbonTail or posed fastener!
   const pulse = 1.0 + Math.sin(simTime * 4.2) * 0.035;
+  const chestSkinMat = poseEngine.isPosed ? poseEngine.skinMatrices.get('chest') : null;
   for (const rv of ringVisuals) {
+    if (rv.primaryFastener) {
+      rv.anchorBase.copy(rv.primaryFastener.anchorVec);
+      rv.basePos.copy(rv.primaryFastener.ringBaseVec);
+    }
     if (!rv.active) {
       rv.fade = Math.max(0, rv.fade - rawDt * 4.5);
       rv.outerMat.opacity = 0.90 * rv.fade; rv.innerMat.opacity = 1.0 * rv.fade;
@@ -3476,21 +3815,39 @@ function animate(now) {
       if (rv.fade <= 0.01) { rv.group.visible = false; if (rv.cordLine) rv.cordLine.visible = false; }
       continue;
     }
-    if (rv.ribbon && !rv.grabbed) {
-      rv.ribbon.getTipVector(rv.curPos);
+    if (!rv.grabbed) {
+      if (rv.ribbon) rv.ribbon.getTipVector(rv.curPos);
+      else rv.curPos.copy(rv.basePos);
     }
     rv.group.position.copy(rv.curPos); rv.group.lookAt(camera.position);
     const mobileRingBoost = isTouchPrimary() ? 1.18 : 1.0;
     rv.group.scale.setScalar((rv.grabbed ? 1.24 : rv.hovered ? 1.18 : pulse) * mobileRingBoost);
-    const frontOccluded = (camera.position.z < -0.25 && rv.anchorBase.z > 0.04);
+    const frontOccluded = (!poseEngine.isPosed && camera.position.z < -0.25 && rv.anchorBase.z > 0.04);
     rv.outerMat.opacity = frontOccluded ? 0.14 : 0.92;
     rv.innerMat.opacity = frontOccluded ? 0.14 : 1.0;
     rv.innerMat.color.setHex(state.mode === 'pin' && rv.hovered ? 0xff6b78 : (rv.grabbed || rv.hovered ? 0x62f5c8 : 0xf8c146));
-    if (rv.bowMesh && rv.bowPiece && rv.bowIdx >= 0) {
-      const bi3 = rv.bowIdx * 3;
-      const bx = rv.bowPiece.pos[bi3], by = rv.bowPiece.pos[bi3 + 1], bz = rv.bowPiece.pos[bi3 + 2];
-      rv.bowMesh.position.set(bx, by + 0.004, bz + 0.006);
-      rv.bowMesh.lookAt(bx * 1.45, by, bz + 0.65);
+    if (rv.bowMesh) {
+      if (rv.bowPiece && rv.bowIdx >= 0) {
+        const bi3 = rv.bowIdx * 3;
+        const bx = rv.bowPiece.pos[bi3], by = rv.bowPiece.pos[bi3 + 1], bz = rv.bowPiece.pos[bi3 + 2];
+        rv.bowMesh.position.set(bx, by + 0.004, bz + 0.006);
+        rv.bowMesh.lookAt(bx * 1.45, by, bz + 0.65);
+      } else {
+        rv.bowMesh.position.copy(rv.anchorBase);
+        rv.bowMesh.lookAt(camera.position);
+      }
+    }
+    if (rv.strapMeshes && rv.strapMeshes.length) {
+      for (const sm of rv.strapMeshes) {
+        if (chestSkinMat) {
+          sm.matrixAutoUpdate = false;
+          sm.matrix.copy(chestSkinMat);
+        } else if (!sm.matrixAutoUpdate) {
+          sm.matrixAutoUpdate = true;
+          sm.position.set(0, 0, 0); sm.rotation.set(0, 0, 0); sm.scale.set(1, 1, 1);
+          sm.updateMatrix();
+        }
+      }
     }
     if (rv.cordLine) {
       const attr = rv.cordLine.geometry.getAttribute('position');
