@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ClothPiece } from './cloth-engine.js?v=42';
+import { ClothPiece } from './cloth-engine.js?v=43';
 
 /**
  * Import user-provided local .obj / .glb / .gltf cloth mesh and convert it into a

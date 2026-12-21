@@ -244,29 +244,61 @@ uniform vec3 uGluteJiggleR;
 uniform vec3 uSquishCenter0;
 uniform vec3 uSquishDisp0;
 uniform vec3 uSquishNorm0;
-uniform vec2 uSquishRP0;
+uniform vec3 uSquishAxis0;
+uniform vec4 uSquishParams0;
 uniform vec3 uSquishCenter1;
 uniform vec3 uSquishDisp1;
 uniform vec3 uSquishNorm1;
-uniform vec2 uSquishRP1;
+uniform vec3 uSquishAxis1;
+uniform vec4 uSquishParams1;
+uniform vec3 uSquishCenter2;
+uniform vec3 uSquishDisp2;
+uniform vec3 uSquishNorm2;
+uniform vec3 uSquishAxis2;
+uniform vec4 uSquishParams2;
 
-vec3 clApplySquish(vec3 p, vec3 center, vec3 disp, vec3 nrm, vec2 rp) {
-  float rad = rp.x;
+vec3 clApplySquish(vec3 p, vec3 center, vec3 disp, vec3 nrm, vec3 axis, vec4 params) {
+  float rad = params.x;
   if (rad < 0.001) return p;
   vec3 d = p - center;
   float dist2 = dot(d, d);
   float r2 = rad * rad;
-  if (dist2 > r2 * 7.0) return p;
+  if (dist2 > r2 * 8.5) return p;
+
   float w = exp(-dist2 / r2);
   vec3 outP = p + disp * w;
-  float pinch = rp.y;
-  if (abs(pinch) > 0.0005) {
-    float dn = dot(d, nrm);
-    vec3 tangent = d - nrm * dn;
-    float ringW = w * (1.0 - 0.62 * w);
-    outP -= tangent * (pinch * 0.44 * w);
-    outP += nrm * (pinch * 0.015 * w - pinch * 0.014 * ringW);
+
+  // 1. Incompressible soft-tissue volume preservation (pressing inward raises a realistic surrounding rim bulge)
+  float dn = dot(d, nrm);
+  vec3 tangent = d - nrm * dn;
+  float rNorm = sqrt(max(0.0, dist2)) / rad;
+  float pressDepth = dot(disp, nrm);
+  float bulgeRing = exp(-pow((rNorm - 1.12) / 0.56, 2.0));
+  outP += nrm * (-pressDepth * 0.44 * bulgeRing);
+  float tLen = length(tangent);
+  if (tLen > 0.0005) {
+    outP += (tangent / tLen) * (-pressDepth * 0.16 * bulgeRing);
   }
+
+  // 2. Two-finger anisotropic pinch fold along surface tangent
+  float pinch = params.y;
+  if (abs(pinch) > 0.0005) {
+    float across = dot(tangent, axis);
+    vec3 acrossVec = axis * across;
+    outP -= acrossVec * (pinch * 0.54 * w);
+    outP -= (tangent - acrossVec) * (pinch * 0.16 * w);
+    float ridgeW = w * exp(-pow(across / (rad * 0.56), 2.0));
+    outP += nrm * (pinch * 0.017 * ridgeW);
+  }
+
+  // 3. Damped traveling elastic surface wave after release
+  float waveAmp = params.z;
+  if (abs(waveAmp) > 0.0001) {
+    float waveEnv = exp(-dist2 / (r2 * 2.8)) * smoothstep(0.0, 0.35, rNorm);
+    float ripple = cos(rNorm * 3.8 - params.w) * waveAmp * waveEnv;
+    outP += nrm * ripple;
+  }
+
   return outP;
 }
 
@@ -330,11 +362,112 @@ vec3 clDeformPos(vec3 pos) {
   }
 
   vec3 worldP = vec3(nx * uHeight, ny * uHeight, nz * uHeight);
-  worldP = clApplySquish(worldP, uSquishCenter0, uSquishDisp0, uSquishNorm0, uSquishRP0);
-  worldP = clApplySquish(worldP, uSquishCenter1, uSquishDisp1, uSquishNorm1, uSquishRP1);
+  worldP = clApplySquish(worldP, uSquishCenter0, uSquishDisp0, uSquishNorm0, uSquishAxis0, uSquishParams0);
+  worldP = clApplySquish(worldP, uSquishCenter1, uSquishDisp1, uSquishNorm1, uSquishAxis1, uSquishParams1);
+  worldP = clApplySquish(worldP, uSquishCenter2, uSquishDisp2, uSquishNorm2, uSquishAxis2, uSquishParams2);
   return worldP;
 }
 `;
+
+/**
+ * Shared 1:1 CPU mirror of GLSL clApplySquish() so MannequinCollider stays seamlessly coupled
+ * with volume-preserving indentations, rim bulges, pinch crests & traveling rebound waves!
+ */
+export function evalSquishOffsetCPU(px, py, pz, s, out) {
+  const rad = s.radius;
+  if (!s.active || rad < 0.001) { out.x = 0; out.y = 0; out.z = 0; return false; }
+  const dx = px - s.center.x, dy = py - s.center.y, dz = pz - s.center.z;
+  const dist2 = dx * dx + dy * dy + dz * dz;
+  const r2 = rad * rad;
+  if (dist2 > r2 * 8.5) { out.x = 0; out.y = 0; out.z = 0; return false; }
+
+  const w = Math.exp(-dist2 / r2);
+  let ox = s.disp.x * w;
+  let oy = s.disp.y * w;
+  let oz = s.disp.z * w;
+
+  const nx = s.normal.x, ny = s.normal.y, nz = s.normal.z;
+  const dn = dx * nx + dy * ny + dz * nz;
+  const tx = dx - nx * dn, ty = dy - ny * dn, tz = dz - nz * dn;
+  const rNorm = Math.sqrt(Math.max(0, dist2)) / rad;
+  const pressDepth = s.disp.x * nx + s.disp.y * ny + s.disp.z * nz;
+  const bArg = (rNorm - 1.12) / 0.56;
+  const bulgeRing = Math.exp(-(bArg * bArg));
+  const nPush = -pressDepth * 0.44 * bulgeRing;
+  ox += nx * nPush; oy += ny * nPush; oz += nz * nPush;
+
+  const tLen = Math.hypot(tx, ty, tz);
+  if (tLen > 0.0005) {
+    const tPush = (-pressDepth * 0.16 * bulgeRing) / tLen;
+    ox += tx * tPush; oy += ty * tPush; oz += tz * tPush;
+  }
+
+  const pinch = s.pinch;
+  if (Math.abs(pinch) > 0.0005) {
+    const ax = s.axis.x, ay = s.axis.y, az = s.axis.z;
+    const across = tx * ax + ty * ay + tz * az;
+    const avx = ax * across, avy = ay * across, avz = az * across;
+    const k1 = pinch * 0.54 * w;
+    const k2 = pinch * 0.16 * w;
+    ox -= avx * k1 + (tx - avx) * k2;
+    oy -= avy * k1 + (ty - avy) * k2;
+    oz -= avz * k1 + (tz - avz) * k2;
+    const rArg = across / (rad * 0.56);
+    const ridgeW = w * Math.exp(-(rArg * rArg));
+    const rPush = pinch * 0.017 * ridgeW;
+    ox += nx * rPush; oy += ny * rPush; oz += nz * rPush;
+  }
+
+  const waveAmp = s.waveAmp || 0;
+  if (Math.abs(waveAmp) > 0.0001) {
+    const ss = Math.max(0, Math.min(1, rNorm / 0.35));
+    const smoothS = ss * ss * (3 - 2 * ss);
+    const waveEnv = Math.exp(-dist2 / (r2 * 2.8)) * smoothS;
+    const ripple = Math.cos(rNorm * 3.8 - (s.wavePhase || 0)) * waveAmp * waveEnv;
+    ox += nx * ripple; oy += ny * ripple; oz += nz * ripple;
+  }
+
+  out.x = ox; out.y = oy; out.z = oz;
+  return true;
+}
+
+/**
+ * Anatomical regional soft-tissue compliance map:
+ * Plush fleshy zones (hips/glutes, upper thighs, front bust, soft abdomen) sink deeper & bounce slower;
+ * bony/joint zones (head, clavicles, shins, forearms) stay firm & tight.
+ */
+export function evalRegionalSoftness(point, avatar) {
+  const h = Math.max(0.85, avatar.height || 1.0);
+  const legOff = ((avatar.legs || 1.0) - 1.0) * 0.42;
+  const x = point.x / h;
+  const y = (point.y / h) - (point.y > 0.90 * h ? legOff : legOff * Math.max(0, point.y / (0.90 * h)));
+  const z = point.z / h;
+  const ax = Math.abs(x);
+
+  // Head / neck / feet / forearms / lower shins -> firm sculpted feel
+  if (y > 1.47) return { softness: 0.36, kMul: 1.95, cMul: 1.75, radius: 0.062 };
+  if (y < 0.46) return { softness: 0.40, kMul: 1.85, cMul: 1.65, radius: 0.064 };
+  if (ax > 0.21) return { softness: 0.62, kMul: 1.35, cMul: 1.25, radius: 0.068 };
+
+  // Glutes / hips (plush softest elastic bounce)
+  if (y >= 0.84 && y <= 1.04 && z < 0.02) {
+    return { softness: 1.32, kMul: 0.72, cMul: 0.74, radius: 0.122 };
+  }
+  // Front bust (soft & bouncy)
+  if (y >= 1.22 && y <= 1.37 && z > 0.025 && ax < 0.15) {
+    return { softness: 1.26, kMul: 0.76, cMul: 0.76, radius: 0.106 };
+  }
+  // Upper thighs (soft cushion)
+  if (y >= 0.64 && y < 0.88 && ax < 0.19) {
+    return { softness: 1.15, kMul: 0.84, cMul: 0.84, radius: 0.108 };
+  }
+  // Soft abdomen & waist flanks
+  if (y >= 1.02 && y < 1.22) {
+    return { softness: z > 0.01 ? 1.12 : 0.86, kMul: z > 0.01 ? 0.88 : 1.12, cMul: 0.90, radius: 0.105 };
+  }
+  // Calves / upper back / shoulders
+  return { softness: 0.80, kMul: 1.16, cMul: 1.12, radius: 0.088 };
+}
 
 export function createBodyUniforms(avatar) {
   return {
@@ -350,11 +483,18 @@ export function createBodyUniforms(avatar) {
     uSquishCenter0: { value: new THREE.Vector3() },
     uSquishDisp0:   { value: new THREE.Vector3() },
     uSquishNorm0:   { value: new THREE.Vector3(0, 0, 1) },
-    uSquishRP0:     { value: new THREE.Vector2(0, 0) },
+    uSquishAxis0:   { value: new THREE.Vector3(1, 0, 0) },
+    uSquishParams0: { value: new THREE.Vector4(0, 0, 0, 0) },
     uSquishCenter1: { value: new THREE.Vector3() },
     uSquishDisp1:   { value: new THREE.Vector3() },
     uSquishNorm1:   { value: new THREE.Vector3(0, 0, 1) },
-    uSquishRP1:     { value: new THREE.Vector2(0, 0) },
+    uSquishAxis1:   { value: new THREE.Vector3(1, 0, 0) },
+    uSquishParams1: { value: new THREE.Vector4(0, 0, 0, 0) },
+    uSquishCenter2: { value: new THREE.Vector3() },
+    uSquishDisp2:   { value: new THREE.Vector3() },
+    uSquishNorm2:   { value: new THREE.Vector3(0, 0, 1) },
+    uSquishAxis2:   { value: new THREE.Vector3(1, 0, 0) },
+    uSquishParams2: { value: new THREE.Vector4(0, 0, 0, 0) },
   };
 }
 
@@ -372,7 +512,7 @@ export function attachBodyDeformShader(material, uniforms, isDepth = false) {
         vec3 refUp = abs(baseNrm.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
         vec3 t1 = normalize(cross(refUp, baseNrm));
         vec3 t2 = normalize(cross(baseNrm, t1));
-        float eps = 0.004;
+        float eps = 0.003;
         vec3 dp0 = clDeformPos(position);
         vec3 dp1 = clDeformPos(position + t1 * eps) - dp0;
         vec3 dp2 = clDeformPos(position + t2 * eps) - dp0;

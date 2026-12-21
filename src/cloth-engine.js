@@ -28,6 +28,14 @@ export class MannequinCollider {
         ra: c.ra, rb: c.rb,
       };
     });
+    this._squishes = null;
+    this._evalSquish = null;
+    this._sqTmp = { x: 0, y: 0, z: 0 };
+  }
+
+  setActiveSquishes(squishes, evalFn) {
+    this._squishes = squishes;
+    this._evalSquish = evalFn;
   }
 
   sampleTorsoSlice(y) {
@@ -82,6 +90,23 @@ export class MannequinCollider {
     let hit = false, hitFloor = false;
     let lnx = 0, lny = 0, lnz = 0;
 
+    // Transform particle into undeformed body space when near any active soft-body squish zone
+    // so cloth genuinely sinks into indentations & rides volume-preserving rim bulges with zero clipping!
+    let sqOx = 0, sqOy = 0, sqOz = 0;
+    const sqList = this._squishes;
+    const evalSq = this._evalSquish;
+    if (sqList && evalSq) {
+      const tmp = this._sqTmp;
+      for (let q = 0; q < sqList.length; q++) {
+        if (evalSq(px, py, pz, sqList[q], tmp)) {
+          sqOx += tmp.x; sqOy += tmp.y; sqOz += tmp.z;
+        }
+      }
+      if (sqOx !== 0 || sqOy !== 0 || sqOz !== 0) {
+        px -= sqOx; py -= sqOy; pz -= sqOz;
+      }
+    }
+
     // 1. Exact 36-sector mesh-measured torso SDF
     const slice = this.sampleTorsoSlice(py);
     if (slice) {
@@ -134,6 +159,11 @@ export class MannequinCollider {
         lnx = nx; lny = ny; lnz = nz;
         hit = true;
       }
+    }
+
+    // Restore into deformed world space before floor check
+    if (sqOx !== 0 || sqOy !== 0 || sqOz !== 0) {
+      px += sqOx; py += sqOy; pz += sqOz;
     }
 
     // 3. Studio floor plane with higher resting friction
@@ -221,8 +251,10 @@ export class ClothPiece {
     this.triCount = this.indices ? this.indices.length / 3 : this.count / 3;
     this.triAlive = new Uint8Array(this.triCount);
     this.vertTriCount = new Uint16Array(this.count);
+    this.cutBoundaryVerts = new Uint8Array(this.count);
     this.edgeTriCounts = new Map();
     this.cutCount = 0;
+    this.cutUndoStack = [];
 
     const sPairs = opts.structuralPairs || [];
     this.distCount = sPairs.length;
@@ -285,8 +317,10 @@ export class ClothPiece {
     this.distActive.fill(1);
     this.bendActive.fill(1);
     this.vertTriCount.fill(0);
+    this.cutBoundaryVerts.fill(0);
     this.edgeTriCounts.clear();
     this.cutCount = 0;
+    this.cutUndoStack = [];
     if (this.restIndices && this.indices) {
       this.indices.set(this.restIndices);
       if (syncIndexAttr) {
@@ -308,6 +342,93 @@ export class ClothPiece {
         this.edgeTriCounts.set(k2, (this.edgeTriCounts.get(k2) || 0) + 1);
         this.edgeTriCounts.set(k3, (this.edgeTriCounts.get(k3) || 0) + 1);
       }
+    }
+  }
+
+  pushCutSnapshot() {
+    this.cutUndoStack.push({
+      triAlive: new Uint8Array(this.triAlive),
+      distActive: new Uint8Array(this.distActive),
+      bendActive: new Uint8Array(this.bendActive),
+      cutBoundaryVerts: new Uint8Array(this.cutBoundaryVerts),
+      cutCount: this.cutCount,
+    });
+    if (this.cutUndoStack.length > 18) this.cutUndoStack.shift();
+  }
+
+  popCutSnapshot() {
+    if (!this.cutUndoStack.length || !this.restIndices || !this.indices) return false;
+    const snap = this.cutUndoStack.pop();
+    this.triAlive.set(snap.triAlive);
+    this.distActive.set(snap.distActive);
+    this.bendActive.set(snap.bendActive);
+    this.cutBoundaryVerts.set(snap.cutBoundaryVerts);
+    this.cutCount = snap.cutCount;
+
+    this.vertTriCount.fill(0);
+    this.edgeTriCounts.clear();
+    const indexAttr = this.geometry.getIndex();
+    const idxArr = indexAttr ? indexAttr.array : null;
+    for (let t = 0; t < this.triCount; t++) {
+      const t3 = t * 3;
+      if (this.triAlive[t]) {
+        const a = this.restIndices[t3], b = this.restIndices[t3 + 1], c = this.restIndices[t3 + 2];
+        this.indices[t3] = a; this.indices[t3 + 1] = b; this.indices[t3 + 2] = c;
+        if (idxArr) { idxArr[t3] = a; idxArr[t3 + 1] = b; idxArr[t3 + 2] = c; }
+        this.vertTriCount[a]++; this.vertTriCount[b]++; this.vertTriCount[c]++;
+        const k1 = this._edgeKey(a, b), k2 = this._edgeKey(b, c), k3 = this._edgeKey(c, a);
+        this.edgeTriCounts.set(k1, (this.edgeTriCounts.get(k1) || 0) + 1);
+        this.edgeTriCounts.set(k2, (this.edgeTriCounts.get(k2) || 0) + 1);
+        this.edgeTriCounts.set(k3, (this.edgeTriCounts.get(k3) || 0) + 1);
+      } else {
+        this.indices[t3] = 0; this.indices[t3 + 1] = 0; this.indices[t3 + 2] = 0;
+        if (idxArr) { idxArr[t3] = 0; idxArr[t3 + 1] = 0; idxArr[t3 + 2] = 0; }
+      }
+    }
+    if (indexAttr) indexAttr.needsUpdate = true;
+    this.syncGeometry();
+    return true;
+  }
+
+  _killTriangle(t, idxArr, touchedSet) {
+    const t3 = t * 3;
+    const a = this.indices[t3], b = this.indices[t3 + 1], c = this.indices[t3 + 2];
+    this.triAlive[t] = 0;
+    this.indices[t3] = 0; this.indices[t3 + 1] = 0; this.indices[t3 + 2] = 0;
+    idxArr[t3] = 0; idxArr[t3 + 1] = 0; idxArr[t3 + 2] = 0;
+    if (this.vertTriCount[a] > 0) this.vertTriCount[a]--;
+    if (this.vertTriCount[b] > 0) this.vertTriCount[b]--;
+    if (this.vertTriCount[c] > 0) this.vertTriCount[c]--;
+    this.cutBoundaryVerts[a] = 1;
+    this.cutBoundaryVerts[b] = 1;
+    this.cutBoundaryVerts[c] = 1;
+    const k1 = this._edgeKey(a, b), k2 = this._edgeKey(b, c), k3 = this._edgeKey(c, a);
+    this.edgeTriCounts.set(k1, Math.max(0, (this.edgeTriCounts.get(k1) || 1) - 1));
+    this.edgeTriCounts.set(k2, Math.max(0, (this.edgeTriCounts.get(k2) || 1) - 1));
+    this.edgeTriCounts.set(k3, Math.max(0, (this.edgeTriCounts.get(k3) || 1) - 1));
+    if (touchedSet) { touchedSet.add(a); touchedSet.add(b); touchedSet.add(c); }
+    this.cutCount++;
+  }
+
+  _pruneDeadConstraints(touched) {
+    const dA = this.distA, dB = this.distB, dAct = this.distActive;
+    for (let i = 0; i < this.distCount; i++) {
+      if (!dAct[i]) continue;
+      const a = dA[i], b = dB[i];
+      if (this.vertTriCount[a] === 0 || this.vertTriCount[b] === 0) { dAct[i] = 0; continue; }
+      const ec = this.edgeTriCounts.get(this._edgeKey(a, b));
+      if (ec !== undefined) {
+        if (ec <= 0) dAct[i] = 0;
+        continue;
+      }
+      if (touched && touched.has(a) && touched.has(b)) dAct[i] = 0;
+    }
+    const bA = this.bendA, bB = this.bendB, bAct = this.bendActive;
+    for (let i = 0; i < this.bendCount; i++) {
+      if (!bAct[i]) continue;
+      const a = bA[i], b = bB[i];
+      if (this.vertTriCount[a] === 0 || this.vertTriCount[b] === 0) { bAct[i] = 0; continue; }
+      if (touched && touched.has(a) && touched.has(b)) bAct[i] = 0;
     }
   }
 
@@ -396,26 +517,16 @@ export class ClothPiece {
       const pa = projectVert(a), pb = projectVert(b), pc = projectVert(c);
       const centSx = (pa[0] + pb[0] + pc[0]) / 3;
       const centSy = (pa[1] + pb[1] + pc[1]) / 3;
+      // Razor-thin precision cut predicate: minimal 1-triangle slit directly crossed by shear blade
       const hit =
-        segDistSq2D(centSx, centSy, sx0, sy0, sx1, sy1) <= 9.5 * 9.5 ||
-        segsCross2D(pa[0], pa[1], pb[0], pb[1], sx0, sy0, sx1, sy1, 2.2) ||
-        segsCross2D(pb[0], pb[1], pc[0], pc[1], sx0, sy0, sx1, sy1, 2.2) ||
-        segsCross2D(pc[0], pc[1], pa[0], pa[1], sx0, sy0, sx1, sy1, 2.2);
+        segDistSq2D(centSx, centSy, sx0, sy0, sx1, sy1) <= 3.8 * 3.8 ||
+        segsCross2D(pa[0], pa[1], pb[0], pb[1], sx0, sy0, sx1, sy1, 0.9) ||
+        segsCross2D(pb[0], pb[1], pc[0], pc[1], sx0, sy0, sx1, sy1, 0.9) ||
+        segsCross2D(pc[0], pc[1], pa[0], pa[1], sx0, sy0, sx1, sy1, 0.9);
 
       if (hit) {
-        this.triAlive[t] = 0;
-        this.indices[t3] = 0; this.indices[t3 + 1] = 0; this.indices[t3 + 2] = 0;
-        idxArr[t3] = 0; idxArr[t3 + 1] = 0; idxArr[t3 + 2] = 0;
-        if (this.vertTriCount[a] > 0) this.vertTriCount[a]--;
-        if (this.vertTriCount[b] > 0) this.vertTriCount[b]--;
-        if (this.vertTriCount[c] > 0) this.vertTriCount[c]--;
-        const k1 = this._edgeKey(a, b), k2 = this._edgeKey(b, c), k3 = this._edgeKey(c, a);
-        this.edgeTriCounts.set(k1, Math.max(0, (this.edgeTriCounts.get(k1) || 1) - 1));
-        this.edgeTriCounts.set(k2, Math.max(0, (this.edgeTriCounts.get(k2) || 1) - 1));
-        this.edgeTriCounts.set(k3, Math.max(0, (this.edgeTriCounts.get(k3) || 1) - 1));
-        touched.add(a); touched.add(b); touched.add(c);
+        this._killTriangle(t, idxArr, touched);
         cutTris++;
-        this.cutCount++;
       }
     }
 
@@ -467,7 +578,7 @@ export class ClothPiece {
         }
       }
 
-      // Subtle parting impulse perpendicular to blade stroke so the freshly cut slit opens gracefully
+      // Gentle micro-parting impulse perpendicular to blade stroke so razor slit peels open naturally under gravity
       const camRight = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
       const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
       const partDir = camRight.multiplyScalar(cutPerp2X).addScaledVector(camUp, -cutPerp2Y).normalize();
@@ -476,9 +587,9 @@ export class ClothPiece {
         const pv = projectVert(v);
         const side = ((pv[0] - sx0) * cutPerp2X + (pv[1] - sy0) * cutPerp2Y) >= 0 ? 1 : -1;
         const v3 = v * 3;
-        const push = 0.0016 * side;
+        const push = 0.00095 * side;
         this.prevPos[v3] -= partDir.x * push;
-        this.prevPos[v3 + 1] -= partDir.y * push - 0.0005;
+        this.prevPos[v3 + 1] -= partDir.y * push - 0.00035;
         this.prevPos[v3 + 2] -= partDir.z * push;
       }
 
@@ -493,19 +604,67 @@ export class ClothPiece {
     return { cutTris, severedFasteners };
   }
 
+  /**
+   * Real tension-driven secondary tearing at freshly cut notches:
+   * Only triggers when a cut-boundary edge exceeds extreme physical strain (>1.52x rest length),
+   * such as tugging a notched garment in Grab Cloth mode or hanging a heavy strip by 1-2 threads!
+   */
+  _stepNotchTearing(outHits) {
+    if (this.cutCount <= 0 || !this.indices) return;
+    const indexAttr = this.geometry.getIndex();
+    if (!indexAttr) return;
+    const idxArr = indexAttr.array;
+    const pos = this.pos, rest = this.restPos, bnd = this.cutBoundaryVerts;
+    const maxTearPerFrame = 3;
+    let torn = 0;
+    const touched = new Set();
+    let ripX = 0, ripY = 0, ripZ = 0;
+
+    for (let t = 0; t < this.triCount && torn < maxTearPerFrame; t++) {
+      if (!this.triAlive[t]) continue;
+      const t3 = t * 3;
+      const a = this.indices[t3], b = this.indices[t3 + 1], c = this.indices[t3 + 2];
+      if (!bnd[a] && !bnd[b] && !bnd[c]) continue;
+      const a3 = a * 3, b3 = b * 3, c3 = c * 3;
+
+      const checkEdge = (u3, v3) => {
+        const rx = rest[u3] - rest[v3], ry = rest[u3 + 1] - rest[v3 + 1], rz = rest[u3 + 2] - rest[v3 + 2];
+        const rLen = Math.hypot(rx, ry, rz);
+        if (rLen < 1e-4) return false;
+        const cx = pos[u3] - pos[v3], cy = pos[u3 + 1] - pos[v3 + 1], cz = pos[u3 + 2] - pos[v3 + 2];
+        return Math.hypot(cx, cy, cz) > rLen * 1.52;
+      };
+
+      if (checkEdge(a3, b3) || checkEdge(b3, c3) || checkEdge(c3, a3)) {
+        ripX += (pos[a3] + pos[b3] + pos[c3]) / 3;
+        ripY += (pos[a3 + 1] + pos[b3 + 1] + pos[c3 + 1]) / 3;
+        ripZ += (pos[a3 + 2] + pos[b3 + 2] + pos[c3 + 2]) / 3;
+        this._killTriangle(t, idxArr, touched);
+        torn++;
+      }
+    }
+
+    if (torn > 0) {
+      indexAttr.needsUpdate = true;
+      this._pruneDeadConstraints(touched);
+      if (outHits) {
+        outHits.tornTris = (outHits.tornTris || 0) + torn;
+        outHits.ripPoint = [ripX / torn, ripY / torn, ripZ / torn];
+      }
+    }
+  }
+
   applySquishResponse(center, disp, vel, nrm, radius) {
     if (radius < 0.001) return;
     const pos = this.pos, prev = this.prevPos;
-    const maxR = radius * 1.65;
+    const maxR = radius * 1.85;
     const maxR2 = maxR * maxR;
     const r2 = radius * radius;
     const cx = center.x, cy = center.y, cz = center.z;
-    const dxDisp = disp.x, dyDisp = disp.y, dzDisp = disp.z;
     const vx = vel.x, vy = vel.y, vz = vel.z;
-    const dispMag = Math.hypot(dxDisp, dyDisp, dzDisp);
     const velMag = Math.hypot(vx, vy, vz);
-    if (dispMag < 1e-4 && velMag < 1e-3) return;
-    const outwardDot = dxDisp * nrm.x + dyDisp * nrm.y + dzDisp * nrm.z;
+    const pressDepth = disp.x * nrm.x + disp.y * nrm.y + disp.z * nrm.z;
+    if (Math.abs(pressDepth) < 1e-4 && velMag < 1e-3) return;
 
     for (let i = 0; i < this.count; i++) {
       const i3 = i * 3;
@@ -513,21 +672,17 @@ export class ClothPiece {
       const d2 = rx * rx + ry * ry + rz * rz;
       if (d2 > maxR2) continue;
       const w = Math.exp(-d2 / r2);
-      // Sync cloth gently with live soft-body squish velocity & push outward whenever surface bulges out
-      const velK = 0.011 * w;
+      // Natural friction coupling: cloth glides & dimples softly into the indented surface and bounces with rebound velocity!
+      const velK = 0.0135 * w;
       prev[i3] -= vx * velK;
       prev[i3 + 1] -= vy * velK;
       prev[i3 + 2] -= vz * velK;
-      if (outwardDot > 0.001) {
-        const push = outwardDot * 0.42 * w;
-        pos[i3] += nrm.x * push;
-        pos[i3 + 1] += nrm.y * push;
-        pos[i3 + 2] += nrm.z * push;
-      } else if (outwardDot < -0.001) {
-        const dimple = outwardDot * 0.14 * w;
-        pos[i3] += nrm.x * dimple;
-        pos[i3 + 1] += nrm.y * dimple;
-        pos[i3 + 2] += nrm.z * dimple;
+      if (pressDepth < -0.0015) {
+        // Gentle fingertip adhesion pulls draped cloth right into the pressed indentation
+        const sink = pressDepth * 0.24 * w;
+        pos[i3] += nrm.x * sink;
+        pos[i3 + 1] += nrm.y * sink;
+        pos[i3 + 2] += nrm.z * sink;
       }
     }
   }
@@ -730,6 +885,7 @@ export class ClothPiece {
         }
       }
     }
+    if (this.cutCount > 0) this._stepNotchTearing(outHits);
     this.syncGeometry();
   }
 

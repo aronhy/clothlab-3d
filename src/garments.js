@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ClothPiece, RibbonTail } from './cloth-engine.js?v=42';
+import { ClothPiece, RibbonTail } from './cloth-engine.js?v=43';
 
 /** Exact radial surface point on the mesh-measured 36-sector torso SDF. */
 function torsoSurfacePoint(collider, y, angleRad, clearance = 0.014) {

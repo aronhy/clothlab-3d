@@ -99,12 +99,18 @@
         <button class="btn" data-mode="wind" data-i18n="modeWind">阵风吹拂</button>
       </div>
       <div class="pin-tools hidden" id="squishTools">
-        <div class="tiny-note" data-i18n="squishNote">左键按住白模任意部位拖拉挤捏，松手触发 Q 弹回弹</div>
+        <div class="tiny-note" data-i18n="squishNote">按压凹陷时周边自然鼓起，按部位自动区分软硬弹性</div>
+        <div class="btn-grid cols-3" id="squishFeelButtons" style="margin-top:6px;">
+          <button class="btn active" data-feel="natural" data-i18n="squishNatural">真实软弹</button>
+          <button class="btn" data-feel="jelly" data-i18n="squishJelly">果冻超弹</button>
+          <button class="btn" data-feel="firm" data-i18n="squishFirm">紧致Q弹</button>
+        </div>
       </div>
       <div class="pin-tools hidden" id="cutTools">
-        <div class="tiny-note" data-i18n="cutNote">左键划过布面实时裁出开衩与破口 · 按 R 一键复原</div>
+        <div class="tiny-note" data-i18n="cutNote">划过布面精准开衩 · 剪口处可切「自由拽布」继续撕开</div>
         <div class="btn-grid" style="margin-top:6px;">
-          <button class="btn primary" id="btnHealCuts" style="grid-column: span 2;" data-i18n="btnHealCuts">修复全部剪口 (R)</button>
+          <button class="btn" id="btnUndoCut" data-i18n="btnUndoCut">撤销上一刀</button>
+          <button class="btn primary" id="btnHealCuts" data-i18n="btnHealCuts">修复全部 (R)</button>
         </div>
       </div>
       <div class="pin-tools hidden" id="pinTools">
@@ -181,7 +187,7 @@
       </div>
       <div class="slider-row">
         <div class="slider-head"><span data-i18n="physJiggle">Q 弹强度</span><span id="valJiggle">1.0</span></div>
-        <input type="range" id="sldJiggle" min="0.0" max="1.8" step="0.1" value="1.0" />
+        <input type="range" id="sldJiggle" min="0.0" max="2.0" step="0.1" value="1.0" />
       </div>
     </div>
 
@@ -365,7 +371,7 @@
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=42"></script>
+  <script type="module" src="./src/main.js?v=43"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>
