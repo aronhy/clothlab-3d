@@ -6,8 +6,8 @@ import { createFabricLibrary } from './textures.js?v=14';
 import { GARMENT_PRESETS } from './garments.js?v=15';
 import { importCustomGarmentFile } from './cloth-importer.js?v=21';
 import { WebcamHandTracker } from './hand-tracker.js';
-import { ClothAudio } from './audio.js?v=31';
-import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=31';
+import { ClothAudio } from './audio.js?v=32';
+import { getLang, setLang, t, tGarment, tFabric, tFastener } from './i18n.js?v=32';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -15,8 +15,8 @@ import {
   applyAvatarToCollider, getHeadRigTransform,
   createIrisCanvasTexture, createFaceMakeupCanvas, paintFaceMakeupTexture, buildEyelashWing,
   loadSavedAvatar, saveAvatar, buildAvatarShareUrl, randomizeAvatar,
-} from './character-creator.js?v=31';
-import { VrmAvatarController } from './vrm-avatar.js?v=31';
+} from './character-creator.js?v=32';
+import { VrmAvatarController } from './vrm-avatar.js?v=32';
 
 const canvas = document.getElementById('viewport');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -800,7 +800,7 @@ function triggerHipPat(side = null, hitPoint = null) {
   other.vel.y += 0.11 * amp;
   other.vel.z -= 0.28 * amp;
 
-  // Push nearby skirt vertices cleanly outward (-Z) so lace rides OVER the bouncing hip with zero poke-through
+  // Gentle outward ripple on nearby skirt vertices (zero position teleport, zero upward flip!)
   const imp = hitPoint || (s === 'L' ? hipHitL.position : hipHitR.position);
   if (activeGarment) {
     for (const p of activeGarment.pieces) {
@@ -810,12 +810,11 @@ function triggerHipPat(side = null, hitPoint = null) {
         const dy = p.pos[i3 + 1] - imp.y;
         const dz = p.pos[i3 + 2] - imp.z;
         const d2 = dx * dx + dy * dy + dz * dz;
-        if (d2 < 0.045) {
-          const w = (1.0 - Math.sqrt(d2) / 0.212) * 0.018 * amp;
-          p.pos[i3 + 2] -= w * 0.9;
-          p.prevPos[i3] -= sSign * w * 0.25;
-          p.prevPos[i3 + 1] -= w * 0.20;
-          p.prevPos[i3 + 2] += w * 0.55;
+        if (d2 < 0.040 && p.pos[i3 + 2] < 0.0) {
+          const w = (1.0 - Math.sqrt(d2) / 0.20) * 0.0055 * amp;
+          p.prevPos[i3] -= sSign * w * 0.28;
+          p.prevPos[i3 + 1] += w * 0.12;
+          p.prevPos[i3 + 2] += w * 0.72;
         }
       }
     }
