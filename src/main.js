@@ -7,7 +7,7 @@ import { GARMENT_PRESETS } from './garments.js?v=46';
 import { importCustomGarmentFile } from './cloth-importer.js?v=46';
 import { WebcamHandTracker } from './hand-tracker.js';
 import { ClothAudio } from './audio.js?v=46';
-import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=46';
+import { getLang, setLang, detectBrowserLang, hasSavedLangPreference, t, tGarment, tFabric, tFastener } from './i18n.js?v=49';
 import {
   SKIN_FINISHES, IRIS_COLORS, LIP_COLORS, HAIR_COLORS,
   DEFAULT_AVATAR, AVATAR_PRESETS,
@@ -163,8 +163,9 @@ function stepAndDrawFxOverlay(dt) {
     fxCtx.restore();
   }
 }
+const isMobileViewport = () => window.innerWidth <= 768;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.75 : 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -207,7 +208,8 @@ scene.add(hemiLight);
 const keyLight = new THREE.DirectionalLight(0xffffff, 1.48);
 keyLight.position.set(1.55, 3.45, 2.75);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(2048, 2048);
+const shadowRes = isMobileViewport() ? 1024 : 2048;
+keyLight.shadow.mapSize.set(shadowRes, shadowRes);
 keyLight.shadow.camera.near = 0.5;
 keyLight.shadow.camera.far = 11.0;
 const sExt = 1.75;
@@ -432,10 +434,38 @@ const CAMERA_PRESETS = {
   feet:  { pos: new THREE.Vector3(0.06, 0.28, 0.56), target: new THREE.Vector3(0.0, 0.03, -0.04) },
   side:  { pos: new THREE.Vector3(2.55, 1.06, 0.52), target: new THREE.Vector3(0.0, 0.94, 0.0) },
 };
+let activeCamKey = 'full';
 let camLerp = null;
+
+function applyPortraitCameraFit(pos, tgt, key) {
+  const asp = camera.aspect || (window.innerWidth / Math.max(1, window.innerHeight));
+  if (asp >= 0.86) return;
+  // Pull camera slightly back on narrow portrait phones so arms, rings & skirt breathe cleanly above the bottom dock
+  const ratio = Math.min(1.42, 0.86 / Math.max(0.42, asp));
+  const distScale = key === 'full' ? (1.0 + (ratio - 1.0) * 0.62) : (1.0 + (ratio - 1.0) * 0.45);
+  const offset = pos.clone().sub(tgt).multiplyScalar(distScale);
+  if (key === 'full' || key === 'back' || key === 'side') {
+    tgt.y -= 0.085;
+  } else if (key === 'waist' || key === 'upper') {
+    tgt.y -= 0.04;
+  }
+  pos.copy(tgt).add(offset);
+}
+
+// Apply portrait framing immediately on initial mobile load
+{
+  const initPos = CAMERA_PRESETS.full.pos.clone();
+  const initTgt = CAMERA_PRESETS.full.target.clone();
+  applyPortraitCameraFit(initPos, initTgt, 'full');
+  camera.position.copy(initPos);
+  controls.target.copy(initTgt);
+  controls.update();
+}
+
 function goToCamera(key) {
   const p = CAMERA_PRESETS[key];
   if (!p) return;
+  activeCamKey = key;
   const endPos = p.pos.clone();
   const endTgt = p.target.clone();
   if (key === 'face' || key === 'upper') {
@@ -455,6 +485,7 @@ function goToCamera(key) {
     endPos.z = 3.22 * Math.max(0.92, hRatio);
     endTgt.y = 0.94 * hRatio;
   }
+  applyPortraitCameraFit(endPos, endTgt, key);
   camLerp = { startPos: camera.position.clone(), endPos, startTgt: controls.target.clone(), endTgt, t: 0 };
   document.querySelectorAll('#cameraButtons .btn, #railCamButtons .rail-cam-btn').forEach((b) => b.classList.toggle('active', b.dataset.cam === key));
 }
@@ -1927,14 +1958,15 @@ function handleDownNDC(ndcX, ndcY, clientX = 0, clientY = 0) {
   return false;
 }
 
-function handleUp(clientX = 0, clientY = 0, fromWebcam = false) {
+function handleUp(clientX = 0, clientY = 0, fromWebcam = false, isTouch = false) {
   if (activeRingDrag) {
     const { rv, pulledDist } = activeRingDrag;
     const movedPx = Math.hypot(clientX - pointerDownPos.x, clientY - pointerDownPos.y);
     activeRingDrag = null; controls.enabled = true; rv.grabbed = false;
     if (rv.ribbon) rv.ribbon.pinnedTipTarget = null;
     renderer.domElement.style.cursor = 'default';
-    if ((!fromWebcam && movedPx < 14) || pulledDist > 0.036 || fromWebcam) untieRingById(rv.id);
+    const tapThreshold = isTouch ? 24 : 14;
+    if ((!fromWebcam && movedPx < tapThreshold) || pulledDist > 0.036 || fromWebcam) untieRingById(rv.id);
     else { for (const { f } of rv.entries) f.pullVec.set(0, 0, 0); }
     handState.targetPinch = 0.0; handState.lastActiveTime = performance.now() - 1200;
   }
@@ -1975,22 +2007,71 @@ function handleUp(clientX = 0, clientY = 0, fromWebcam = false) {
   }
 }
 
+// Multi-touch pointer guard: 2+ fingers immediately cancel single-finger interactions so pinch-zoom/orbit never glitches
+const activeTouchPointers = new Set();
+function cancelSingleFingerDragsForMultiTouch() {
+  if (activeRingDrag) {
+    const { rv } = activeRingDrag;
+    activeRingDrag = null; rv.grabbed = false;
+    if (rv.ribbon) rv.ribbon.pinnedTipTarget = null;
+    for (const { f } of rv.entries) f.pullVec.set(0, 0, 0);
+  }
+  if (activeClothDrag) { activeClothDrag.piece.clearGrabPatch(); activeClothDrag = null; }
+  if (activeSquishDrag) {
+    const { slot } = activeSquishDrag;
+    activeSquishDrag = null;
+    slot.held = false; slot.targetDisp.set(0, 0, 0); slot.targetPinch = 0;
+  }
+  if (activeCutStroke) {
+    if (activeCutStroke.snapshotSaved && activeCutStroke.totalCuts === 0 && activeGarment) {
+      for (const p of activeGarment.pieces) p.cutUndoStack.pop();
+    }
+    activeCutStroke = null;
+  }
+  controls.enabled = true;
+  tooltip.classList.remove('show');
+}
+
 renderer.domElement.addEventListener('pointermove', (e) => {
   if (state.webcamActive) return;
+  if (e.pointerType === 'touch' && activeTouchPointers.size >= 2) return;
   const r = renderer.domElement.getBoundingClientRect();
-  handleMoveNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, e.clientX, e.clientY, false);
+  const showTipCoords = e.pointerType === 'touch' ? [null, null] : [e.clientX, e.clientY];
+  const passX = (e.pointerType === 'touch' && activeCutStroke) ? e.clientX : showTipCoords[0];
+  const passY = (e.pointerType === 'touch' && activeCutStroke) ? e.clientY : showTipCoords[1];
+  handleMoveNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, passX, passY, false);
 });
 renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') {
+    activeTouchPointers.add(e.pointerId);
+    if (activeTouchPointers.size >= 2) {
+      cancelSingleFingerDragsForMultiTouch();
+      return;
+    }
+    tooltip.classList.remove('show');
+    // Auto-collapse right drawer if user taps canvas on mobile
+    if (isMobileViewport() && !panel.classList.contains('collapsed')) {
+      panel.classList.add('collapsed');
+      panelToggle.textContent = t('panelOpen');
+    }
+  }
   if (e.button === 2) {
     const r = renderer.domElement.getBoundingClientRect();
     pointerNDC.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     const hit = getActiveRingHit(true); if (hit) removeRingById(hit.id); return;
   }
-  if (e.button !== 0) return;
+  if (e.pointerType !== 'touch' && e.button !== 0) return;
   const r = renderer.domElement.getBoundingClientRect();
   handleDownNDC(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1, e.clientX, e.clientY);
 });
-window.addEventListener('pointerup', (e) => handleUp(e.clientX, e.clientY, false));
+window.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') activeTouchPointers.delete(e.pointerId);
+  handleUp(e.clientX, e.clientY, false, e.pointerType === 'touch');
+});
+window.addEventListener('pointercancel', (e) => {
+  if (e.pointerType === 'touch') activeTouchPointers.delete(e.pointerId);
+  cancelSingleFingerDragsForMultiTouch();
+});
 renderer.domElement.addEventListener('pointerleave', () => { if (!state.webcamActive) handState.visible = false; scissorsState.visible = false; tooltip.classList.remove('show'); });
 
 const dropOverlay = document.getElementById('dropOverlay');
@@ -2230,20 +2311,31 @@ document.getElementById('dockUndoCut').addEventListener('click', () => undoLastC
 document.getElementById('dockHealCuts').addEventListener('click', () => { audio.unlock(); resetAll(); showToast(t('toastCutHealed'), 1800); });
 document.querySelectorAll('#cameraButtons .btn, #railCamButtons .rail-cam-btn').forEach((b) => b.addEventListener('click', () => { audio.unlock(); audio.playCamera(); goToCamera(b.dataset.cam); }));
 
-// ---------- Left Studio Quick Rail Actions ----------
+// ---------- Left Studio Quick Rail Actions (+ Mobile Bottom Dock Tabs) ----------
 const studioRailEl = document.getElementById('studioRail');
 const railReopenBtn = document.getElementById('railReopen');
-document.getElementById('railCollapse').addEventListener('click', () => {
+function collapseStudioRail() {
   audio.unlock();
   studioRailEl.classList.add('collapsed');
   railReopenBtn.classList.remove('hidden');
   audio.playClick(0.92);
-});
+}
+document.getElementById('railCollapse').addEventListener('click', collapseStudioRail);
+document.getElementById('mobileRailCollapse').addEventListener('click', collapseStudioRail);
 railReopenBtn.addEventListener('click', () => {
   audio.unlock();
   studioRailEl.classList.remove('collapsed');
   railReopenBtn.classList.add('hidden');
   audio.playClick(1.08);
+});
+document.querySelectorAll('#mobileRailTabs .m-rail-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    audio.unlock();
+    const target = tab.dataset.mtab || 'garments';
+    studioRailEl.dataset.mobileTab = target;
+    document.querySelectorAll('#mobileRailTabs .m-rail-tab').forEach((x) => x.classList.toggle('active', x === tab));
+    audio.playClick(1.05);
+  });
 });
 
 document.getElementById('btnFxWind').addEventListener('click', () => {
@@ -2744,7 +2836,7 @@ function animate(now) {
     const wet = state.wetCloth;
     const bendComp = (0.016 * Math.pow(1.0 - Math.min(0.96, state.stiffness * 0.92), 2.1)) * fab.bendFactor * (wet ? 1.35 : 1.0);
     const params = {
-      substeps: 10,
+      substeps: isMobileViewport() ? 8 : 10,
       gravity: state.gravity * (wet ? 1.26 : 1.0),
       airDrag: wet ? 0.22 : 0.11,
       frictionScale: wet ? 1.48 : 1.0,
@@ -2826,11 +2918,19 @@ function animate(now) {
   if (fpsAccum >= 0.4) { document.getElementById('statFps').textContent = Math.round(fpsFrames / fpsAccum); fpsFrames = 0; fpsAccum = 0; }
 }
 
+let lastAspectPortrait = (window.innerWidth / Math.max(1, window.innerHeight)) < 0.86;
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const asp = window.innerWidth / Math.max(1, window.innerHeight);
+  camera.aspect = asp;
   camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileViewport() ? 1.75 : 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
   resizeFxOverlay();
+  const isPortraitNow = asp < 0.86;
+  if (isPortraitNow !== lastAspectPortrait) {
+    lastAspectPortrait = isPortraitNow;
+    goToCamera(activeCamKey);
+  }
 });
 
 init();

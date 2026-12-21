@@ -2,9 +2,12 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#3e4c56" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>ClothLab 3D · 实时交互布料物理引擎</title>
-  <link rel="stylesheet" href="./src/style.css?v=48" />
+  <link rel="stylesheet" href="./src/style.css?v=49" />
   <script type="importmap">
   {
     "imports": {
@@ -99,20 +102,31 @@
     <span data-i18n="railOpen">快捷栏</span>
   </button>
 
-  <aside class="studio-rail" id="studioRail" aria-label="快捷衣橱与特效栏">
+  <aside class="studio-rail" id="studioRail" data-mobile-tab="garments" aria-label="快捷衣橱与特效栏">
     <div class="rail-head">
       <span class="rail-title" data-i18n="railTitle">快捷衣橱 · 特效</span>
       <button class="rail-collapse-btn" id="railCollapse" title="收起">‹</button>
     </div>
 
-    <div class="rail-sec">
+    <div class="mobile-rail-tabs" id="mobileRailTabs" role="tablist">
+      <button class="m-rail-tab active" data-mtab="garments" data-i18n="mtabGarments">衣橱</button>
+      <button class="m-rail-tab" data-mtab="fabrics" data-i18n="mtabFabrics">面料</button>
+      <button class="m-rail-tab" data-mtab="fx" data-i18n="mtabFx">特效</button>
+      <button class="m-rail-tab" data-mtab="camera" data-i18n="mtabCam">镜头</button>
+      <button class="m-rail-hide" id="mobileRailCollapse" aria-label="收起">⌄</button>
+    </div>
+
+    <div class="rail-sec rail-sec-garments" data-rail-sec="garments">
       <div class="rail-label" data-i18n="railGarments">服装速切</div>
       <div class="rail-garment-list" id="railGarments"></div>
-      <div class="rail-label" style="margin-top:8px;" data-i18n="railFabrics">面料色卡</div>
+    </div>
+
+    <div class="rail-sec" data-rail-sec="fabrics">
+      <div class="rail-label" data-i18n="railFabrics">面料色卡</div>
       <div class="rail-fabric-grid" id="railFabrics"></div>
     </div>
 
-    <div class="rail-sec">
+    <div class="rail-sec" data-rail-sec="fx">
       <div class="rail-label" data-i18n="railFx">物理特效</div>
       <div class="rail-fx-grid">
         <button class="rail-fx-btn" id="btnFxWind" title="切换微风 / 上升旋风">
@@ -147,7 +161,7 @@
           <span data-i18n="fxWet">水雾湿</span>
         </button>
       </div>
-      <div class="rail-label" style="margin-top:8px;" data-i18n="railLights">棚拍光影</div>
+      <div class="rail-label rail-lights-label" style="margin-top:8px;" data-i18n="railLights">棚拍光影</div>
       <div class="rail-light-row" id="railLights">
         <button class="light-dot active" data-light="gallery" title="冷白画廊" style="background: radial-gradient(circle at 35% 35%, #ffffff 0%, #c8d7e6 55%, #5c6d7d 100%);"></button>
         <button class="light-dot" data-light="sunset" title="暖金日落" style="background: radial-gradient(circle at 35% 35%, #fff2c6 0%, #f59c42 52%, #6e3745 100%);"></button>
@@ -156,7 +170,7 @@
       </div>
     </div>
 
-    <div class="rail-sec">
+    <div class="rail-sec" data-rail-sec="camera">
       <div class="rail-label" data-i18n="railCamSnap">视角 · 截图</div>
       <div class="rail-cam-grid" id="railCamButtons">
         <button class="rail-cam-btn active" data-cam="full" data-i18n="camFull">全身</button>
@@ -505,7 +519,7 @@
   <div class="ring-tooltip" id="ringTooltip"></div>
   <div class="hint-bar" id="hintBar" data-i18n="hintBar">点击/拉动金色圆环解开系带 · 转到背面点臀部可轻拍颤动 · 可拖入 .OBJ/.GLB 衣服 · 按 R 复原</div>
 
-  <script type="module" src="./src/main.js?v=48"></script>
+  <script type="module" src="./src/main.js?v=49"></script>
   <script data-goatcounter="https://aronhy.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </body>
 </html>

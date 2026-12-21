@@ -11,13 +11,14 @@
 * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
 
 html, body {
-  width: 100%; height: 100%; overflow: hidden; background: #53606a;
+  width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #53606a;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   color: var(--text-main);
+  overscroll-behavior: none; -webkit-tap-highlight-color: transparent;
 }
 
-#viewport { position: fixed; inset: 0; width: 100vw; height: 100vh; cursor: default; }
-#fxOverlay { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 12; }
+#viewport { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; cursor: default; touch-action: none; }
+#fxOverlay { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; pointer-events: none; z-index: 12; }
 #viewport.cursor-scissors {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26' viewBox='0 0 24 24' fill='none' stroke='%23ffe69a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='6' cy='6' r='3' fill='%23161c22'/%3E%3Ccircle cx='6' cy='18' r='3' fill='%23161c22'/%3E%3Cline x1='20' y1='4' x2='8.12' y2='15.88'/%3E%3Cline x1='14.47' y1='14.48' x2='20' y2='20'/%3E%3Cline x1='8.12' y1='8.12' x2='12' y2='12'/%3E%3C/svg%3E") 12 12, crosshair;
 }
@@ -138,7 +139,9 @@ html, body {
 .rail-collapse-btn:hover { background: rgba(255, 255, 255, 0.16); color: var(--text-main); }
 
 .rail-sec { margin-bottom: 7px; padding-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.rail-sec-garments { margin-bottom: 6px; padding-bottom: 0; border-bottom: none; }
 .rail-sec:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+.mobile-rail-tabs { display: none; }
 .rail-label { font-size: 9.5px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; letter-spacing: 0.04em; text-transform: uppercase; }
 
 .rail-garment-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
@@ -356,3 +359,142 @@ input[type="range"]::-webkit-slider-thumb {
   transform: translate(16px, -50%); opacity: 0; transition: opacity 0.12s ease; white-space: nowrap;
 }
 .ring-tooltip.show { opacity: 1; }
+
+/* ---------- Responsive Mobile Native Thumb Layout (<= 768px) ---------- */
+@media (max-width: 768px) {
+  .tool-dock {
+    top: calc(10px + env(safe-area-inset-top)); left: 10px;
+    padding: 3px; gap: 3px; border-radius: 11px;
+  }
+  .dock-btn {
+    height: 32px; padding: 0 8px; gap: 4px; font-size: 11px;
+  }
+  .dock-btn svg { width: 15px; height: 15px; }
+  /* Drop Scissors Undo/Restore cleanly right underneath toolDock so top-left NEVER collides with top-right! */
+  .dock-cut-actions {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 29;
+    padding: 3px 4px; border-radius: 10px;
+    border: 1px solid var(--glass-border); background: var(--glass-bg);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.22);
+  }
+  .dock-sep { display: none; }
+  .dock-mini-btn { height: 28px; padding: 0 9px; font-size: 11px; }
+
+  .top-actions {
+    top: calc(10px + env(safe-area-inset-top)); right: 10px; gap: 6px;
+  }
+  .audio-quick-btn { width: 34px; height: 34px; }
+  .panel-toggle { height: 34px; padding: 0 10px; font-size: 11.5px; }
+
+  .panel {
+    top: calc(52px + env(safe-area-inset-top)); right: 10px;
+    width: min(296px, calc(100vw - 20px));
+    max-height: calc(100dvh - 178px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 12px;
+  }
+
+  /* Transform left vertical rail into a sleek docked bottom thumb shelf */
+  .studio-rail {
+    top: auto; left: 8px; right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    width: auto; max-height: none; overflow: visible;
+    padding: 7px 9px 8px; border-radius: 16px;
+    background: rgba(20, 26, 33, 0.76);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.34);
+  }
+  .studio-rail.collapsed { transform: translateY(115%); }
+  .rail-head { display: none; }
+
+  .mobile-rail-tabs {
+    display: flex; align-items: center; gap: 5px;
+    margin-bottom: 7px; padding-bottom: 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .m-rail-tab {
+    flex: 1; height: 27px; border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted); font-size: 11.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  .m-rail-tab.active {
+    background: var(--accent-soft); border-color: rgba(248, 193, 70, 0.68);
+    color: #ffe8ad; font-weight: 600;
+  }
+  .m-rail-hide {
+    width: 28px; height: 27px; flex-shrink: 0; border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.06);
+    color: var(--text-muted); font-size: 15px; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  }
+
+  .rail-sec { display: none; margin: 0; padding: 0; border: none; }
+  .studio-rail[data-mobile-tab="garments"] .rail-sec[data-rail-sec="garments"],
+  .studio-rail[data-mobile-tab="fabrics"] .rail-sec[data-rail-sec="fabrics"],
+  .studio-rail[data-mobile-tab="fx"] .rail-sec[data-rail-sec="fx"],
+  .studio-rail[data-mobile-tab="camera"] .rail-sec[data-rail-sec="camera"] {
+    display: block;
+  }
+  .rail-label { display: none; }
+
+  /* Horizontal swipeable lookbook card strip under thumb */
+  .rail-garment-list {
+    display: flex; flex-direction: row; gap: 6px;
+    overflow-x: auto; overflow-y: hidden;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    padding: 1px 1px 2px;
+  }
+  .rail-garment-list::-webkit-scrollbar { display: none; }
+  .rail-garment-card {
+    flex: 0 0 68px; width: 68px; height: 64px; border-radius: 10px;
+  }
+
+  /* 8 large thumb-friendly fabric pearls in 1 clean row */
+  .rail-fabric-grid {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 6px; padding: 10px 4px;
+  }
+  .fabric-pearl { width: 32px; height: 32px; flex-shrink: 0; }
+
+  /* Effects + 4 studio lights cleanly stacked in 2 compact thumb rows */
+  .rail-fx-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  }
+  .rail-fx-btn { padding: 7px 3px; font-size: 10.5px; border-radius: 8px; }
+  .rail-light-row {
+    display: flex; align-items: center; justify-content: center;
+    gap: 18px; margin-top: 8px; padding: 2px 0 0;
+  }
+  .light-dot { width: 26px; height: 26px; }
+
+  /* Camera views + Clean Snap in 1 clean 2-row compact bar */
+  .rail-cam-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 6px;
+  }
+  .rail-cam-btn { padding: 6px 4px; font-size: 11px; border-radius: 8px; }
+  .rail-snap-btn { padding: 7px 8px; font-size: 11.5px; border-radius: 9px; }
+
+  /* Bottom-centered floating reopen pill when mobile dock is collapsed */
+  .rail-reopen {
+    top: auto; left: 50%; transform: translateX(-50%);
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    height: 34px; padding: 0 14px; border-radius: 999px;
+    font-size: 11.5px; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+  }
+  .rail-reopen svg { transform: rotate(-90deg); }
+
+  .hint-bar { display: none; }
+  .toast {
+    top: calc(54px + env(safe-area-inset-top));
+    max-width: calc(100vw - 28px); text-align: center;
+    font-size: 11.5px; padding: 7px 13px;
+  }
+  .cam-pip { width: 156px; bottom: calc(132px + env(safe-area-inset-bottom)); left: 10px; }
+  .cam-pip-body { width: 156px; height: 118px; }
+}
+
+@media (max-width: 390px) {
+  .dock-btn { padding: 0 6.5px; font-size: 10.5px; gap: 3px; }
+  .panel-toggle { padding: 0 8px; font-size: 11px; }
+  .fabric-pearl { width: 29px; height: 29px; }
+}
